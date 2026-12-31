@@ -157,3 +157,75 @@ test('기본 기준 집계는 선택한 경우만 적용하고 메모와 사용�
  assert.match(prompt(true),/제품 검증/);
  assert.doesNotMatch(prompt(true),/비밀기준|숨긴메모/);
 });
+test('발굴 · 구두점, 붙여쓰기, 복합 시간 및 0분',()=>{
+ for(const [context,want] of [['가용시간:10분 가능',10],['가용 시간：10분',10],['오늘 1시간 30분 가능',90],['2시간5분 남음',125],['0분 가능',0],['1.5시간 가능',90],['마감 30분 전',360]]){
+  assert.equal(scoutRun('student',{context}).limit,want,context);
+ }
+ assert.equal(scoutRun('dev',{context:'1시간 30분 가능'}).limit,60);
+});
+test('발굴 · 첫 추천을 거절한 뒤 네 프로필 모두 재활용 근거와 다음 후보가 달라진다',()=>{
+ for(const who of ['dev','student','founder','creator']){
+  const key=scoutRun(who).ranked[0].key;
+  const retry=why=>scoutRun(who,{},[{key,why}]).ranked;
+  const reuse=retry('reuse')[0];
+  assert.notEqual(reuse.key,retry('quick')[0].key,who);
+  assert.ok(reuse.why.some(x=>x.includes('활용')),who);
+  assert.equal(retry('quick')[0].mins,15);
+ }
+});
+
+// Exercise the same handlers as the modal without navigation or network access.
+function makeTour(){
+ return runInNewContext(source('core.js')+'\n'+app.slice(0,app.lastIndexOf('remember(true);sync();'))+`
+ let screen;
+ popup=(title,html)=>{screen=html};
+ ({switchTo:changeProfile, settings:()=>scout, journey, findNow,
+   list(){results();return screen},
+   compare(goal){contestCompare(goal,'results');return screen}})
+ `,{...ui});
+}
+test('발굴 · 프로필 전환 시 작업 요약, 공유 동의, 제외와 초안을 분리한다',()=>{
+ const t=makeTour();
+ Object.assign(t.settings(),{history:true,context:'가용시간:10분',type:'gov',connected:true});
+ t.journey().skips.push({key:'micro',why:'money'});
+ t.journey().draft_dot27='개인 초안';
+ t.switchTo('student');
+ assert.equal(t.settings().context,'');
+ assert.equal(t.settings().history,false);
+ assert.equal(t.settings().connected,false);
+ assert.equal(t.settings().type,'all');
+ assert.equal(t.journey().skips.length,0);
+ assert.equal(t.journey().draft_dot27,undefined);
+ t.switchTo('dev');
+ assert.equal(t.findNow().limit,10);
+ assert.equal(t.journey().draft_dot27,'개인 초안');
+});
+test('실제 공고 비교 · 탭을 바꿔도 발굴 유형과 시간, 직접 제외를 유지한다',()=>{
+ const t=makeTour();
+ t.settings().context='가용시간:10분';
+ for(const goal of ['cash','award','fit']){
+  const html=t.compare(goal);
+  assert.match(html,/닷생자랑 제외/);
+  assert.doesNotMatch(html,/시간 조건 충족|준비 시간 조건에 맞아요/);
+ }
+ t.settings().context='';
+ t.journey().skips.push({key:'dot27',why:'money'});
+ assert.match(t.compare('fit'),/직접 제외/);
+ t.settings().type='gov';
+ const html=t.compare('cash');
+ assert.equal(html.match(/<article/g).length,3);
+ assert.doesNotMatch(html,/닷생자랑/);
+});
+test('모든 적합 후보에 초안과 재발굴 경로를 제공하고 전체 순위 변화를 표시한다',()=>{
+ const t=makeTour();
+ for(const who of ['student','founder','creator','dev']){
+  t.switchTo(who);
+  const html=t.list(),rows=t.findNow().ranked;
+  assert.equal(html.match(/data-act="assign"/g).length,rows.length);
+  assert.equal(html.match(/data-act="reject"/g).length,rows.length);
+  if(rows.length>3)assert.match(html,/moreOffers/);
+ }
+ t.journey().previous=t.findNow().ranked;
+ t.journey().skips.push({key:'dot27',why:'money'});
+ assert.match(t.list(),/앱 사용성 리포트<\/span><small>4위 → 1위/);
+});

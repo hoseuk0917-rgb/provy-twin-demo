@@ -50,6 +50,7 @@ async function sync(event){
  try{
   const prior=log;
   if(event){
+    if(event.domain==='opportunity')for(const entry of Object.values(journeys))if(entry.settings.history)entry.previous=null;
     log=log.filter(x=>x.domain!==event.domain||x.ref!==event.ref||x.kind!==event.kind);
     if(event.op==='save')log.unshift({...event,changed:Date.now()});
   }
@@ -252,7 +253,6 @@ function fields(s){
 }
 const scoutGoals={fit:'기존 결과물 활용',cash:'현금 상금',award:'공식 수상·후속 진출'};
 const scoutTypes={all:'전체 공모전',story:'AI 활용 사례·콘텐츠',gov:'정부·공공기관 공모전',tech:'데이터·개발 경진대회'};
-const scout={type:'all',goal:'fit',cycle:'매일 오전 9시',context:'',history:false,connected:false};
 const personas={
  dev:['직장인 개발자','트윈 데모',60,'닷과 만든 트윈의 추천 전후 화면을 공개할 수 있어요.'],
  student:['대학생','정책 제안서',360,'수업에서 만든 정책 제안서를 포트폴리오에 남기고 싶어요.'],
@@ -271,12 +271,34 @@ const fieldOffers=[
 ].map(([key,title,kind,types,asset,mins,cash,benefit,task,draft])=>({key,title,kind,types:types.split(' '),asset,mins,cash,benefit,task,draft}));
 const feedback={quick:'더 짧은 준비',money:'현금 상금',reuse:'기존 결과물 활용'};
 let persona='dev',journeys={};
-const journey=()=>journeys[persona]??={skips:[],done:{}};
+// Keep the original project context and consent inside each mock profile.
+const newScout=()=>({type:'all',goal:'fit',cycle:'매일 오전 9시',context:'',history:false,connected:false});
+const journey=()=>journeys[persona]??={skips:[],done:{},settings:newScout()};
+let scout=journey().settings;
+function changeProfile(id){
+ if(!Object.hasOwn(personas,id))return;
+ persona=id;
+ scout=journey().settings;
+}
+function availableTime(context,budget){
+ const text=context.normalize('NFKC');
+ // Accept explicit availability only. A deadline or a task duration is not a budget.
+ const pattern=/(가용\s*시간\s*[:=]?\s*|^|[^\d.,])(?:(\d{1,4}(?:\.\d+)?)\s*시간(?:\s*(\d{1,3})\s*분)?|(\d{1,4})\s*분)\s*(가능|여유|남음)?/gu;
+ for(const [,prefix,h,part,m,suffix] of text.matchAll(pattern)){
+  if(!suffix&&!prefix.startsWith('가용'))continue;
+  return Math.min(budget,Math.round(Number(h||0)*60)+Number(part||m||0));
+ }
+ return budget;
+}
+const reusePaths={
+ dev:{test:'트윈 데모의 추천 전후 화면을 사용성 자료로 활용'},
+ student:{micro:'정책 제안서의 개선안을 한 문장으로 활용'},
+ founder:{test:'시제품의 사용 흐름을 검증 사례로 활용'},
+ creator:{dot27:'닷으로 편집한 경험이 있다면 영상 일부를 활용'}
+};
 function discover(who,settings,skips,rows){
  const [name,asset,budget]=personas[who];
- const text=settings.context.normalize('NFKC');
- const m=text.match(/(?:^|\s)(\d{1,4})\s*(시간|분)\s*(?:가능|여유|남음)/);
- const limit=m?Math.min(budget,Number(m[1])*(m[2]==='시간'?60:1)):budget;
+ const limit=availableTime(settings.context,budget);
  const ranked=[],excluded=[];
  for(const item of fieldOffers){
   const {key,mins,cash,types}=item;
@@ -287,52 +309,72 @@ function discover(who,settings,skips,rows){
   if(skips.some(x=>x.key===key))blocks.push('직접 제외');
   if(blocks.length){excluded.push({...item,blocks});continue}
   const match=item.asset===who,short=mins<=35,award=['idea','video'].includes(key);
-  const tags=[match&&'기존 결과물 활용',short&&'짧은 준비 시간',cash&&'직접 지원·보상',key==='test'&&'제품 검증',award&&'공개 포트폴리오'].filter(Boolean);
+  const route=reusePaths[who][key];
+  const tags=[(match||route)&&'기존 결과물 활용',short&&'짧은 준비 시간',cash&&'직접 지원·보상',key==='test'&&'제품 검증',award&&'공개 포트폴리오'].filter(Boolean);
   const historyNet=settings.history?signals('opportunity',tags,rows).net:0;
   const boost={fit:match?40:0,cash:cash?45+Math.min(20,cash/10):0,award:award||key==='pilot'?50:0}[settings.goal];
   const pref=skips.at(-1)?.why;
-  const learned=({quick:Math.max(0,100-mins),money:cash?90+cash/10:0,reuse:match?90:0})[pref]||0;
+  const learned=({quick:Math.max(0,100-mins),money:cash?90+cash/10:0,reuse:match||route?90:0})[pref]||0;
   const points=(match?25:0)+boost+learned+Math.max(-30,Math.min(30,historyNet*12))-mins/100;
-  const why=[match?asset+' 활용 가능':short?'짧은 준비':'준비 시간 충족',boost&&settings.goal!=='fit'&&scoutGoals[settings.goal],historyNet?'선택 이력 '+(historyNet>0?'선호':'기피'):'',learned&&feedback[pref]+' 반영'].filter(Boolean);
+  const why=[match?asset+' 활용 가능':route?route:short?'짧은 준비':'준비 시간 충족',boost&&settings.goal!=='fit'&&scoutGoals[settings.goal],historyNet?'선택 이력 '+(historyNet>0?'선호':'기피'):'',learned&&feedback[pref]+' 반영'].filter(Boolean);
   ranked.push({...item,points,why});
  }
  ranked.sort((a,b)=>b.points-a.points);
  return {ranked,excluded,limit};
 }
 function tourOptions(action="persona"){
- return `<div class="buttons">${Object.entries(personas).map(([id,[name]])=>b(action,name,id===persona?'primary':'flat',id,'',`aria-pressed="${id===persona}"`)).join('')}</div>`;
+ return `<div class="buttons profilePick">${Object.entries(personas).map(([id,[name]])=>b(action,name,id===persona?'primary':'flat',id,'',`aria-pressed="${id===persona}"`)).join('')}</div>`;
 }
 function tour(){
  const j=journey(),[name,asset,budget,context]=personas[persona];
  popup('닷과 내 다음 기회 찾기',`
  <div class="eyebrow">01 / 03　가상 프로필 선택</div>
- <h3>같은 공고, 다른 1순위</h3>${tourOptions()}
+ <h3>누구의 기준으로 찾을까요?</h3>${tourOptions()}
  <section class="panel"><strong>${asset} 보유 · ${budget}분 가능</strong>
  <p>${context}</p><small>공통 조건 · 소스 비공개</small></section>
  <p>${scoutTypes[scout.type]} · ${scoutGoals[scout.goal]} 우선</p>
  ${findNow().limit<budget?'<p>작업 요약 반영 · '+findNow().limit+'분 가능</p>':''}
- <small>모의 MCP · twin.example/mcp · 실제 계정 조회나 전송 없음</small>
- <div class="buttons">${b('runTour',scout.connected?'내 조건으로 발굴':'닷 연결하고 발굴 체험','primary','','spark')}${b('setupScout','발굴 설정','flat')}${j.skips.length?b('resetTour','이 프로필 기록 초기화','flat'):''}</div>`,true);
+ <small>모의 연결 · 실제 계정 조회나 자동 전송은 없어요.</small>
+ <div class="buttons">${b('runTour',scout.connected?'내 조건으로 발굴':'닷 연결하고 발굴 체험','primary','','spark')}${b('setupScout','발굴 설정','flat')}${b('resetTour','이 프로필 초기화','flat')}</div>`,true);
 }
 const findNow=()=>discover(persona,scout,journey().skips,log);
 const prize=x=>x.cash?'최고 '+x.cash+'만 원':x.key==='dot27'?'현금 미기재':'현금 없음';
+function rankChange(before,ranked){
+ if(!before)return '';
+ return `<div class="movement" aria-label="재발굴 전후 순위">${before.map((x,i)=>{
+  const pos=ranked.findIndex(y=>y.key===x.key);
+  const delta=i-pos;
+  return `<div><span>${x.title}</span><small>${i+1}위 → ${pos<0?'제외':(pos+1)+'위'}</small><b class="${pos<0?'removed':delta>0?'rise':''}">${pos<0?'제외':delta===0?'유지':delta>0?'↑ '+delta:'↓ '+(-delta)}</b></div>`;
+ }).join('')}</div>`;
+}
 function results(){
  const j=journey(),{ranked,excluded,limit}=findNow(),last=j.skips.at(-1);
- const previous=j.previous,first=ranked[0];
- const cards=ranked.slice(0,3).map((x,i)=>`<section class="panel" style="${i?'':'background:linear-gradient(120deg,#103431,#111a26);border-color:#368e82'}">
- <div class="eyebrow">${i+1}위 · ${x.kind} · ${x.key==='dot27'?'실제 공지 2027.01.01까지':'가상 공고'}</div>
- <h3>${x.title}</h3><strong>${prize(x)} · ${x.mins}분</strong>
- <p>${x.benefit}</p><small>${x.task}</small>
- <p style="color:var(--mint)">${x.why.join(' · ')}</p>
- <div class="buttons">${b('assign','닷에게 초안 맡기기',i?'flat':'primary',x.key)}${b('reject','제외하고 다시 찾기','flat',x.key)}</div></section>`).join('');
+ const count=ranked.length+excluded.length;
+ const steps=[
+  ['닷',count+'건 탐색'],
+  ['조건',excluded.length+'건 제외'],
+  ['트윈',ranked.length+'건 비교']
+ ];
+ const cards=ranked.map((x,i)=>{
+  const old=j.previous?.findIndex(y=>y.key===x.key);
+  return `<section class="panel offer ${i===0?'leadOffer':''}">
+  <div class="eyebrow">${i+1}위 · ${x.kind} · ${x.key==='dot27'?'실제 공지 2027.01.01까지':'가상 공고'}</div>
+  <div class="offerTitle"><h3>${x.title}</h3>${old>=0&&i<old?`<span class="jump">↑ ${old-i}</span>`:''}</div>
+  <strong>${prize(x)} · ${x.mins}분</strong>
+  <p>${x.benefit}</p><small>${x.task}</small>
+  <p class="reason">${x.why.join(' · ')}</p>
+  <div class="buttons">${b('assign','닷에게 초안 맡기기',i?'flat':'primary',x.key)}${b('reject','제외하고 다시 찾기','flat',x.key)}</div></section>`;
+ });
+ const more=cards.length>3?`<details class="moreOffers"><summary>나머지 ${cards.length-3}건 보기 · 총 ${cards.length}건</summary>${cards.slice(3).join('')}</details>`:'';
  popup('트윈의 비교 결과',`<div class="eyebrow">02 / 03　${personas[persona][0]} · ${limit}분 가능</div>
  ${tourOptions("switchResult")}
- <p>${scoutTypes[scout.type]} ${ranked.length+excluded.length}건 중 ${ranked.length}건 적합 · ${excluded.length}건 제외</p>
- <small>2026.12.31 시점 모의 발굴 · 닷생자랑 외 가상 공고 · 준비 시간 추정</small>
- ${last?`<p class="note">${fieldOffers.find(x=>x.key===last.key).title} 제외 · ${feedback[last.why]} 우선${previous?'<br>'+previous+' → '+(first?.title||'맞는 후보 없음'):''}</p>`:''}
- ${excluded.length?`<details ${!first?'open':''}><summary>왜 제외했나요? ${excluded.some(x=>x.key==='code')?'· 상금 1,000만 원 포함':''}</summary>${excluded.map(x=>`<p><b>${x.title}</b> · ${x.mins}분<br>${x.blocks.join(' / ')}</p>`).join('')}</details>`:''}
- ${cards||'<p>조건을 만족하는 후보가 없어요. 발굴 대상을 바꾸거나 제외 이력을 초기화하세요.</p>'}
- <div class="buttons">${b('tour','프로필 변경','flat')}${b('setupScout','발굴 설정','flat')}${b('contests','실제 공고 비교','flat','fit')}${last?b('resetTour','이 프로필 기록 초기화','flat'):''}</div>`,true);
+ <div class="scoutSteps" aria-label="모의 발굴 과정">${steps.map(([name,t])=>`<div><b>${name}</b><span>${t}</span></div>`).join('')}</div>
+ <small>${scoutTypes[scout.type]} · 2026.12.31 모의 발굴<br>닷생자랑 외 가상 공고 · 준비 시간 추정</small>
+ ${last?`<div class="rerank"><b>${fieldOffers.find(x=>x.key===last.key).title} 제외</b> · ${feedback[last.why]} 우선
+ ${j.previous?`<details><summary>순위 변화 · ${j.previous[0].title} → ${ranked[0]?.title||'맞는 후보 없음'}</summary>${rankChange(j.previous,ranked)}</details>`:''}</div>`:''}
+ ${excluded.length?`<details class="blocked"><summary>제외 사유 ${excluded.length}건 ${excluded.some(x=>x.key==='code')?'· 상금 1,000만 원 포함':''}</summary>${excluded.map(x=>`<p><b>${x.title}</b> · ${x.mins}분<br>${x.blocks.join(' / ')}</p>`).join('')}</details>`:''}
+ ${cards.length?cards.slice(0,3).join('')+more:'<p class="note">조건을 만족하는 후보가 없어요. 발굴 대상과 가용 시간을 확인하세요.</p>'}
+ <div class="buttons">${b('setupScout','발굴 설정','flat')}${b('liveCompare','실제 공고 비교','flat',scout.goal)}${b('tour','프로필 변경','flat')}${last?b('resetTour','이 프로필 초기화','flat'):''}</div>`,true);
 }
 function rejectOffer(x){
  popup('다음엔 무엇을 우선할까요?',`<p>${x.title}을 제외하고 나머지 후보도 다시 정렬해요.</p>
@@ -349,9 +391,10 @@ function assignment(x){
  <label>초안 직접 수정<textarea id="tourDraft" rows="5">${e(j['draft_'+x.key]??x.draft)}</textarea></label>
  <div class="buttons">${b('copyTour','초안 복사','primary')}${b('returnTour','후보 다시 보기','flat')}</div>
  <h3>준비 순서 · <span id="leftTime"></span></h3>
- ${tasks.map((task,i)=>`<label class="task"><input type="checkbox" data-progress="${i}" ${checks[i]?'checked':''}>${task} · ${weights[i]}분</label>`).join('')}
+ ${tasks.map((task,i)=>`<label class="task"><input type="checkbox" data-progress="${i}" ${checks[i]?'checked':''}><span>${task}</span><small>${weights[i]}분</small></label>`).join('')}
  <small>예시 문구를 실제 경험에 맞게 수정하세요. 자동 게시·제출하지 않아요.</small>
- <div class="buttons">${b('reject','다른 기회 발굴','flat',x.key)}${b('tour','프로필 변경','flat')}</div>`,true);
+ <div class="buttons">${b('reject','다른 기회 발굴','flat',x.key)}${b('tour','프로필 변경','flat')}</div>
+ <div class="making">${b('making','이 체험판도 닷과 만들었어요','flat mint',x.key,'code')}</div>`,true);
  const remaining=()=>$('#leftTime').textContent=weights.reduce((sum,v,i)=>sum+(checks[i]?0:v),0)+'분 남음';
  remaining();
  modal.querySelectorAll('[data-progress]').forEach(el=>el.onchange=()=>{checks[el.dataset.progress]=el.checked;remaining()});
@@ -360,24 +403,26 @@ function assignment(x){
 
 function scoutDialog(){
  popup('닷 발굴 설정',`<small>연결 체험 · 실제 계정 조회, 예약, 전송은 하지 않아요.</small>
- <p>https://twin.example/mcp</p>
+ <p>모의 MCP · https://twin.example/mcp</p>
  <div class="buttons">${b('tour',personas[persona][0]+' · 프로필 변경','flat')}${b('runTour',scout.connected?'맞춤 발굴 체험':'연결하고 맞춤 발굴 체험','primary')}</div>
  ${b('toggleScout',scout.connected?'체험 연결 해제':'닷 연결 체험','flat')}
  <section id="scoutFields">
  <label>발굴 대상<select id="scoutType">${opt(scoutTypes,scout.type)}</select></label>
- <label>가장 중요한 혜택<select id="scoutGoal">${opt(scoutGoals,scout.goal)}</select></label>
+ <label>우선 기준<select id="scoutGoal">${opt(scoutGoals,scout.goal)}</select></label>
  <label>희망 주기<select id="scoutCycle">${opt(Object.fromEntries(['매일 오전 9시','매주 월요일 오전 9시','이번 한 번'].map(x=>[x,x])),scout.cycle)}</select></label>
- <label class="task"><input type="checkbox" id="scoutHistory" ${scout.history?'checked':''}>기회·지원 선택 ${aggregate('opportunity',log).count}건의 기본 기준 집계 포함</label>
- <label>다른 GPT에서 진행한 작업 요약 (선택) · “30분 가능”처럼 입력하면 프로필의 가용 시간보다 짧을 때만 반영해요. 그 외 내용은 요청문에만 포함돼요.<textarea id="scoutContext" maxlength="400" placeholder="공개 가능한 결과물, 남는 시간, 제약만 입력하세요.">${e(scout.context)}</textarea></label>
+ <label class="task"><input type="checkbox" id="scoutHistory" ${scout.history?'checked':''}>기회·지원 선택 ${aggregate('opportunity',log).count}건의 기본 기준 집계와 체험 중 정한 우선 기준 포함</label>
+ <label>다른 GPT에서 진행한 작업 요약 (선택) · “1시간 30분 가능” 또는 “가용시간:10분”처럼 입력하면 프로필의 가용 시간보다 짧을 때만 반영해요. 그 외 내용은 요청문에만 포함돼요.<textarea id="scoutContext" maxlength="400" placeholder="공개 가능한 결과물, 남는 시간, 제약만 입력하세요.">${e(scout.context)}</textarea></label>
  ${b('sampleScout','트윈 개발 상황 예시 넣기','flat')}
+ <p id="detected" aria-live="polite"></p>
  <h3>자동 생성 요청문</h3><pre id="guide"></pre>
- <small>입력한 요약도 복사돼요. 설정은 새로고침하면 사라져요.</small>
- <div class="buttons">${b('copyGuide','요청문 복사','primary')}${scout.connected?b('scoutDemo','실제 공고 비교 자료','flat'):''}</div></section>`,true);
+ <small>현재 프로필의 요약도 복사돼요. 설정은 새로고침하면 사라져요.</small>
+ <div class="buttons">${b('copyGuide','요청문 복사','primary')}${b('runTour','설정 적용하고 발굴','flat mint')}${scout.connected?b('scoutDemo','실제 공고 비교 자료','flat'):''}</div></section>`,true);
  updateScout();
 }
-function updateScout(){
- journey().previous='';
+function updateScout(changed=false){
+ if(changed)journey().previous=null;
  Object.assign(scout,{goal:$('#scoutGoal').value,type:$('#scoutType').value,cycle:$('#scoutCycle').value,history:$('#scoutHistory').checked,context:$('#scoutContext').value});
+ $('#detected').textContent='적용된 가용 시간 · '+findNow().limit+'분 (프로필 최대 '+personas[persona][2]+'분)';
  $('#guide').textContent=[
  scout.cycle+' (한국 시간) · '+scoutTypes[scout.type]+' 중 '+scoutGoals[scout.goal]+' 우선.',
  '체험 프로필: '+personas[persona][0]+' · '+personas[persona][1]+' · 최대 '+findNow().limit+'분 · 소스 비공개.',
@@ -389,26 +434,32 @@ function updateScout(){
  ].filter(Boolean).join('\n');
 }
 
-function contestCompare(goal='fit',demo=false){
- const criteria={fit:'기존 데모 활용',cash:'현금 상금',award:'수상·후속 기회'};
+function contestCompare(goal='fit',origin='archive'){
+ const demo=origin!=='archive';
+ const criteria={fit:'적합성',cash:'현금 상금',award:'수상·후속 기회'};
  const entries=[
   ['경험 공유','전국 닷생자랑','2027.01.01까지 · 마감 시각 미기재','높음 · 트윈을 닷과 만든 과정과 전후 화면을 그대로 활용할 수 있어요.','현금 안내 없음','TOP 3 각 ChatGPT Pro 100 한 달 구독권','원글 댓글 또는 영상 게시 후 @soo.openai 태그. 글·캡처·짧은 영상 가능.','@soo.openai · Threads 공지 캡처'],
   ['정부 · 영상','2026 지속가능발전 숏폼','종료 · 2026.11.20 시상','낮음 · 트윈 소개만으로는 주제가 달라요. 지속가능한 생활 실천을 보여줄 영상이 필요해요.','대상 편당 200만 원 × 2편 · 전체 1,600만 원','대상·최우수상은 국무조정실장상','235편 응모 중 32편 수상. 참가 자격은 모집 요강 별도 확인.','국무조정실 시상 결과','156790093'],
   ...['아이디어 기획','제품·서비스 개발'].map((type,i)=>['정부 · '+type,'2025 관세청 공공데이터 활용 경진대회','종료 · 2025.07.20 마감',i?'조건 미충족 · 기존 데모에 관세무역데이터를 적용한 시제품이 필요해요.':'낮음 · 개발 전 창업 아이디어가 대상이라 기존 데모 그대로는 맞지 않아요.','두 부문 합계 600만 원 · 개별 상금 미확인','관세청장상 · 부문별 최우수작은 범정부 대회 추천','개인·팀 가능. 관세무역데이터 활용 필수. 서면 및 발표 심사.','관세청 모집 공고','156681843'])
  ];
- const summary={
- fit:'닷생자랑이 가장 잘 맞아요. 닷과 함께 만든 과정과 추천 순위가 바뀌는 장면을 캡처해 보세요.',
- cash:'현금이 목표라면 현재 이 목록에서 지원할 만한 대회는 없어요. 숏폼 대상 200만 원은 이미 지급된 금액이에요.',
- award:'후속 진출이 목표라면 관세청 유형을 눈여겨보세요. 다음 공고에서 데이터 요건과 개발 단계를 먼저 확인하세요.'
- };
+ const current=findNow(),dot=current.ranked.find(x=>x.key==='dot27'),blocked=current.excluded.find(x=>x.key==='dot27');
+ const eligible=!demo||!!dot;
+ if(demo){
+  entries[0][3]=dot?'시간 조건 충족 · '+dot.why.join(' · ')+' · 닷 활용 경험을 확인하세요.':'제외 · '+(blocked?.blocks.join(' / ')||'발굴 대상 밖');
+  for(const item of entries.slice(1))item[3]='종료된 사례 · 추천 제외';
+ }
+ const summary=!eligible?(blocked?'닷생자랑 제외 · '+blocked.blocks.join(' / ')+'. 다른 실제 사례는 모두 종료됐어요.':'현재 발굴 대상에 접수 가능한 실제 사례가 없어요. 종료된 사례만 표시합니다.'):
+ goal==='cash'?'접수 가능한 실제 공고 중 현금 상금이 확인된 사례가 없어요.':
+ goal==='award'?'공식 상장·후속 진출이 명시된 실제 사례는 모두 종료됐어요.':
+ demo?'닷생자랑은 준비 시간 조건에 맞아요. 아래에서 제출 방법과 혜택을 확인하세요.':'공고 당시 닷생자랑은 기존 트윈 시연 화면을 활용할 수 있었어요.';
  let order={fit:[0,1,2,3],cash:[1,2,3,0],award:[2,3,1,0]}[goal];
  if(demo)order=order.filter(i=>({all:true,gov:i>0,tech:i>=2,story:i<2})[scout.type]);
- popup('어떤 공모전이 내게 맞을까?',`
- <small>2026.12.31 기준 · Provy Twin 체험판으로 출품할 때</small>
- <div class="buttons">${Object.entries(criteria).map(([k,v])=>b(demo?'demoGoal':'contests',v,k===goal?'primary':'flat',k,'',`aria-pressed="${k===goal}"`)).join('')}</div>
- ${demo?'<p>고정 사례 · 대상과 혜택만 반영해요. 이력과 작업 요약은 복사할 요청문에만 포함돼요.</p>'+b('setupScout','설정으로 돌아가기','flat'):''}
- <p><strong>${demo&&scout.type==='story'&&goal==='award'?'이 유형의 공식 상장 사례는 종료된 숏폼 공모전이에요.':!order.includes(0)?'이 유형은 기준일에 접수 가능한 사례가 없어요. 아래는 종료된 사례입니다.':summary[goal]}</strong></p>
- <small>적합성은 주제와 준비물 기준의 예시 판단이에요. 종료된 대회는 유형 비교용입니다.</small>
+ popup('실제 공고 비교',`
+ <small>2026.12.31 기준 · ${demo?personas[persona][0]+' · '+scoutTypes[scout.type]+' · '+current.limit+'분':'트윈 데모 출품 사례 · 전체 자료'}</small>
+ <div class="buttons">${Object.entries(criteria).map(([k,v])=>b(origin==='results'?'liveCompare':demo?'demoGoal':'contests',v,k===goal?'primary':'flat',k,'',`aria-pressed="${k===goal}"`)).join('')}</div>
+ ${demo?(origin==='results'?b('returnTour','맞춤 결과로 돌아가기','flat'):b('setupScout','설정으로 돌아가기','flat')):''}
+ <p><strong>${summary}</strong></p>
+ <small>종료된 대회는 유형 비교용입니다. 모의 발굴의 가상 공고는 제외했어요.</small>
  ${order.map(i=>{
  const [type,name,date,fit,cash,award,req,source,id]=entries[i];
  return `<article class="panel"><div class="eyebrow">${type}</div><h3>${name}</h3><small>${date}</small>
@@ -417,9 +468,42 @@ function contestCompare(goal='fit',demo=false){
  }).join('')}`,true);
 }
 
+let showIntro=true;
+function intro(){
+ if(!showIntro)return `<div class="buttons startAgain">${b('tour','닷과 기회 찾기','primary','','spark')}${b('intro','체험 소개','flat')}</div>`;
+ return `<section class="showcase" aria-labelledby="introTitle">
+ <div class="showText">
+ <div class="eyebrow">${icon('spark')} 전국 닷생자랑　/　Provy Twin</div>
+ <h1 id="introTitle">닷이 찾은 기회,<br><em>나한테도 맞을까?</em></h1>
+ <p>닷이 공모전을 찾고 트윈이 내 시간과 경험에 맞춰 순위를 매겨요. 하나를 거절해 보세요. 다음 추천이 달라집니다.</p>
+ <div class="buttons">${b('tour','60초 체험 시작','primary','','spark')}${b('browseAll','전체 기능 둘러보기','flat')}</div>
+ <small>가상 프로필로 체험해요. 로그인 없이 시작하세요.</small>
+ </div>
+ <div class="showSteps">
+ <div><strong>01</strong><span>닷의 탐색</span><small>공고와 혜택을 한곳에</small></div>
+ <div><strong>02</strong><span>트윈의 비교</span><small>시간과 공개 조건 확인</small></div>
+ <div><strong>03</strong><span>나의 결정</span><small>추천을 바꾸거나 초안 준비</small></div>
+ </div></section>
+ <div class="making">${b('making','이 체험판도 닷과 만들었어요','flat mint','','code')}<small>개발 과정과 검증 기록 보기</small></div>`;
+}
+function making(back=''){
+ const repo='https://github.com/hoseuk0917-rgb/provy-twin-demo';
+ const link=(sha,label)=>`<a href="${repo}/commit/${sha}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
+ popup('닷과 함께 만든 과정',`<div class="eyebrow">Provy Twin · 개발 기록</div>
+ <h3>“같은 공고를 봐도 왜 사람마다 선택이 다를까?”</h3>
+ <p>이 질문에서 출발해 닷과 함께 추천 규칙을 설계하고, 브라우저에서 실행되는 체험판을 만들었어요.</p>
+ <ol class="buildLog">
+ <li>${link('59ec6a08793d21ef315b25d41b615502e375fa07','발굴 설정과 공고 비교')}<p>상금 전체 규모와 개인이 받는 혜택을 구분하고, 닷에게 보낼 요청문을 만들었어요.</p></li>
+ <li>${link('ea5be541cb007b74c819985c5d5ffaeb19b050d2','개인별 순위와 거절 사유')}<p>같은 후보를 네 가지 프로필로 비교하고, 거절 이유에 따라 다시 정렬하도록 구현했어요.</p></li>
+ <li>${link('a4f4e8cbfeb4cec37372b4fbda3c25b189069386','추천 규칙 검증')}<p>초기 시험 통과 뒤 모바일 화면에서 ‘1시간 30분’을 30분으로 읽는 문제를 발견했어요. 복합 시간과 프로필별 재추천을 시험에 추가했어요.</p></li>
+ </ol>
+ <small>위 링크는 GitHub 개발 기록입니다. 체험 중 공고 탐색과 초안 작성은 미리 준비한 자료를 사용해요. 실제 GPT 대화를 조회하거나 공모전에 제출하지 않아요.</small>
+ <div class="buttons">${back?b('assign','내 초안으로','primary',back):b('tour','직접 체험하기','primary')}</div>`,true);
+}
+
 function home(){
  const s=rank();
- return `<div class="buttons" style="margin:0 0 12px">${b('tour','닷과 내 기회 찾기 · 1분 체험','primary','','spark')}<small>프로필마다 달라지는 공모전 추천</small></div><section class="chooseArea" aria-label="분야 선택">${groupBar(true)}</section>
+ return `${intro()}<section class="chooseArea" aria-label="분야 선택">${groupBar(true)}</section>
  ${previous&&d==='opportunity'?row(`<span>${e(previous.msg)} · ${e(previous.plan)} → ${e(short(s.best))}</span>`,b('undo','되돌리기','flat mint'),'note'):''}
  ${d==='opportunity'?b('setupScout','닷 발굴 설정','primary','','spark')+b('contests','닷생자랑 vs 정부 공모전 · 적합성·상금 비교','flat mint','fit','award'):''}
  ${fields(s)}
@@ -807,7 +891,7 @@ document.addEventListener('click',async ev=>{
  const {act,id}=el.dataset;activeNav=true;
  switch(act){
  case 'page':if(id==='write'&&page!=='write')studio=score().best?.ref||studio;go(id);break;
- case 'domain':d=id;previous=null;rotated='';sortIndex=-1;remember();render();if(page==='home')scrollTo(0,0);break;
+ case 'domain':showIntro=false;d=id;previous=null;rotated='';sortIndex=-1;remember();render();if(page==='home')scrollTo(0,0);break;
  case 'preview':browse(0,id);break;
  case 'prevCard':browse(-1);break;
  case 'nextCard':browse(1);break;
@@ -853,12 +937,15 @@ document.addEventListener('click',async ev=>{
  case 'restore':restoreDraft(+id);break;
  case 'pick':answer={ref:id};render();break;
  case 'retry':answer=null;render();break;
+ case 'intro':showIntro=true;render();scrollTo(0,0);break;
+ case 'browseAll':showIntro=false;render();main.focus({preventScroll:true});scrollTo(0,0);break;
+ case 'making':making(id);break;
  case 'tour':tour();break;
- case 'switchResult':persona=id;journey().previous='';results();break;
- case 'persona':persona=id;journey().previous='';tour();break;
+ case 'switchResult':changeProfile(id);results();break;
+ case 'persona':changeProfile(id);tour();break;
  case 'runTour':scout.connected=true;results();break;
  case 'returnTour':results();break;
- case 'resetTour':delete journeys[persona];tour();break;
+ case 'resetTour':delete journeys[persona];changeProfile(persona);tour();break;
  case 'assign':case 'reject':{
    const x=findNow().ranked.find(item=>item.key===id);
    if(x)(act==='assign'?assignment:rejectOffer)(x);
@@ -867,7 +954,7 @@ document.addEventListener('click',async ev=>{
  case 'learn':{
    const [key,why]=id.split(':'),before=findNow().ranked;
    if(before.some(x=>x.key===key)&&Object.hasOwn(feedback,why)){
-    journey().previous='1위 '+before[0].title;
+    journey().previous=before.map(({key,title})=>({key,title}));
     journey().skips.push({key,why});results();
    }
    break;
@@ -875,13 +962,14 @@ document.addEventListener('click',async ev=>{
  case 'copyTour':await copyText($('#tourDraft').value);break;
  case 'setupScout':scoutDialog();break;
  case 'toggleScout':scout.connected=!scout.connected;scoutDialog();break;
- case 'sampleScout':$('#scoutContext').value='[가상 예시] 닷과 만든 트윈 체험판이 있어요. 오늘 1시간 가능하고 본체 코드는 비공개예요.';updateScout();break;
- case 'demoGoal':contestCompare(id,true);break;
- case 'scoutDemo':contestCompare(scout.goal,true);break;
+ case 'sampleScout':$('#scoutContext').value='[가상 예시] 닷과 만든 트윈 체험판이 있어요. 오늘 1시간 가능하고 본체 코드는 비공개예요.';updateScout(true);break;
+ case 'liveCompare':contestCompare(id,'results');break;
+ case 'demoGoal':contestCompare(id,'settings');break;
+ case 'scoutDemo':contestCompare(scout.goal,'settings');break;
  case 'contests':contestCompare(id);break;
  case 'helpDot':dotDialog();break;
  case 'copyGuide':await copyText($('#guide').innerText);break;
- case 'info':popup('Provy Twin 체험판',`<h3>1. 추천을 확인하세요</h3><p>기본 후보는 모두 가상 예시예요. 직접 추가하면 해당 분야의 예시 대신 내 후보를 비교해요. 기회·지원에서는 예시도 함께 표시해요.</p><h3>2. 결정하고 바뀐 순위를 보세요</h3><p>시간·비용과 분야별 특징을 함께 봐요. 선호·기피와 중요한 수치를 남기면 같은 분야의 다음 추천에 반영해요. 최근 기록에 더 큰 비중을 주며, 선택 이력에서 만족도를 추가하거나 기록을 고칠 수 있어요.</p><h3>3. 닷에게 물어보세요</h3><p>이 체험판은 개인 계정과 연결되지 않아요. 요청문을 복사해서 직접 전달하세요. 입력은 현재 페이지에서만 유지돼요. 새로고침하거나 페이지를 떠나면 지워져요. 개인정보는 입력하지 마세요.</p><div class="buttons">${b('helpDot','요청문 만들기','primary')}${b('resetDemo','기록 지우고 다시 시작','flat danger')}</div>`);break;
+ case 'info':popup('Provy Twin 체험판',`<h3>1. 추천을 확인하세요</h3><p>일반 비교 후보는 가상 예시예요. 60초 체험에서는 닷생자랑만 실제 공고이고, 실제 공고 비교 화면에는 종료된 정부 사례도 있어요. 직접 추가하면 해당 분야의 예시 대신 내 후보를 비교해요. 기회·지원에서는 예시도 함께 표시해요.</p><h3>2. 결정하고 바뀐 순위를 보세요</h3><p>시간·비용과 분야별 특징을 함께 봐요. 선호·기피와 중요한 수치를 남기면 같은 분야의 다음 추천에 반영해요. 최근 기록에 더 큰 비중을 주며, 선택 이력에서 만족도를 추가하거나 기록을 고칠 수 있어요.</p><h3>3. 닷에게 물어보세요</h3><p>이 체험판은 개인 계정과 연결되지 않아요. 요청문을 복사해서 직접 전달하세요. 입력은 현재 페이지에서만 유지돼요. 새로고침하거나 페이지를 떠나면 지워져요. 개인정보는 입력하지 마세요.</p><div class="buttons">${b('helpDot','요청문 만들기','primary')}${b('resetDemo','기록 지우고 다시 시작','flat danger')}</div>`);break;
 
  }
 });
@@ -914,7 +1002,7 @@ document.addEventListener('submit',async ev=>{
 
 document.addEventListener('input',ev=>{
  const a=ev.target;
- if(a.closest('#scoutFields'))updateScout();
+ if(a.closest('#scoutFields'))updateScout(true);
  if(a.id==='search'){search=a.value;$('#rows').innerHTML=rows()}
  if(a.id==='draft'){drafts[current().ref].body=a.value;$('#chars').textContent=[...a.value].length+'자'}
 });
