@@ -202,3 +202,54 @@ dialog .body h2{margin-top:6px}
 .option strong{font-size:.92rem;display:block;margin:6px 0}
 .spot.emptySpot p{display:block;overflow:visible;line-height:1.65}
 @media(max-width:510px){.spot.emptySpot p br{display:none}.spot.emptySpot p br:after{content:' '}.spot.emptySpot h1{max-width:85%}.spot .eyebrow{font-size:.8rem}.bar{gap:8px}#util{gap:5px}}
+
+/* Decision summary, ranking controls and feedback */
+.spotlinks,.toolrow,.focusLabel{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.spotlinks{margin-top:9px}.spotlinks .flat{color:var(--mint);min-height:40px}
+.spotlinks button.primary{background:none;color:var(--mint);border:none;padding:0;font-size:.9rem}
+.spot .extra{display:block;margin-top:4px;color:#b8c8de}
+.spot .traits{line-height:1.55}.spot .buttons{margin-top:17px}
+.spot p{display:block;overflow:visible}
+.spot .eyebrow{font-size:.94rem}.spot{padding:30px 40px;min-height:390px}
+.toolrow{gap:10px 23px}.toolrow button:last-child{margin-left:auto}
+.focusLabel{gap:10px;font-weight:500;font-size:.93rem;margin:0}
+.focusLabel select{width:auto;max-width:100%;margin:0;font-size:.91rem}
+.shelf .focusLabel{margin:16px 0 8px}.shelf h3{margin:24px 0 8px;color:#bbc8da}
+.item .metrics{width:100%}.item .row{width:100%}
+.changes{margin:12px 0 18px}.changes .row{padding:9px 0;border-bottom:1px solid var(--edge);flex-wrap:wrap;gap:6px 12px}
+.changes small{color:#c7d8e8}
+.warn{color:#ffd098}
+#shareList label:has(:checked) span{text-decoration:none;color:var(--mint)}
+button:disabled{opacity:.5;cursor:default}
+#guide{max-height:35vh;font-size:.93rem}
+#choice .votes .buttons button{min-height:40px}
+#choice .votes{max-height:none}
+#choice .buttons:has([type=submit]){position:sticky;bottom:0;padding:10px 0;background:var(--panel);z-index:2}
+#choice button[type=submit]{flex:1}
+#choice .tags{margin:13px 0}
+#choice .rating{color:var(--mint)}
+:focus-visible{outline-offset:2px}
+@media(max-width:940px){.spot{padding:24px}.spotbody{width:64%}.spot .eyebrow{font-size:.86rem}}
+@media(max-width:720px){
+ .spotbody{width:100%}.spot{padding:18px;min-height:0}.spot h1{max-width:75%}
+ .spot .kicker{margin-top:25px}.spot .eyebrow{font-size:.8rem;line-height:1.45;max-width:70%}
+ .spot .buttons{margin-top:13px}.spot .spotlinks{margin-top:5px;gap:14px;justify-content:start}
+ .spotlinks button{flex:0 1 auto;min-height:42px;padding:0;white-space:normal;font-size:.85rem}
+ .spotlinks .flat{font-size:.85rem;padding-inline:0}.spotlinks button svg{display:none}
+ .toolrow{justify-content:space-between;gap:6px 10px}.toolrow small{order:4}
+ .focusLabel{font-size:.85rem}.focusLabel select{font-size:.84rem;max-width:190px}
+ .item .row,.panel>.row{flex-wrap:wrap;gap:6px}
+ .body,.grid,.panel,.stack,.three,.pair,.votes{min-width:0}
+ .body pre{word-break:normal;overflow-wrap:anywhere}
+ .options .option{grid-template-columns:42px minmax(0,1fr)}.option>*:not(.row){grid-column:2}
+ .spot .traits{font-size:.84rem}.spot .traits .extra{font-size:.8rem}
+ .spot .metrics{margin:11px 0 8px}.spot .buttons button{font-size:.86rem}
+ .spot .buttons .flat{font-size:.82rem}.spot p{margin:13px 0 7px}
+ .areas button{min-height:56px;gap:4px;padding:8px 2px}
+ .toolrow .flat,.sorts button{min-height:42px}
+ #choice .checkTag{font-size:.82rem;padding-inline:6px}
+ .body .buttons{gap:7px}.body .buttons button{padding-inline:10px}
+}
+@media(max-width:380px){.spot{padding:15px 13px}.spot .buttons button{padding:0 5px}.spotlinks button{font-size:.8rem}.spot .eyebrow{max-width:80%}.spot .buttons .flat{padding:0}.spot .buttons{gap:5px}.toolrow button:last-child{margin-left:0}}
+
+[hidden]{display:none!important}

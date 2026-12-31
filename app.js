@@ -29,17 +29,18 @@ const pages={home:'오늘의 추천',library:'후보함',write:'작업실',histo
 let sequence=0;
 const nextId=()=>'entry-'+(++sequence);
 const todayKST=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
-let c=automatic(todayKST()),d='shopping',page='home',log=[],state='체험판 · 새로고침하면 기록이 초기화돼요',loaded=false,busy=false,timeout,previous,filter='all',search='',studio='dot',pinned='',drafts={},checks={},game={goal:'smart',minutes:null},answer=null;
+let c=automatic(todayKST()),d='shopping',page='home',log=[],state='체험판 · 새로고침하면 기록이 초기화돼요',loaded=false,busy=false,timeout,previous,filter='all',search='',studio='dot',pinned='',drafts={},checks={},game={goal:'smart'},answer=null;
 const notice=t=>{clearTimeout(timeout);$('#toast').textContent=t;$('#toast').className='on';timeout=setTimeout(()=>$('#toast').className='',3000)};
 const inDomain=(type,domain=d)=>log.filter(x=>x.domain===domain&&x.kind===type);
-const items=()=>[...inDomain('option','opportunity').map(v=>({...v,type:'추가한 기회',why:v.fact||'준비할 내용을 검토해 보세요.',ask:'참가 자격과 접수 기한을 확인하세요.'})),...samples];
-const score=()=>recommendations(items(),c,log,pinned);
+const items=()=>pool('opportunity');
+const score=()=>rank('opportunity');
 function getPlan(ref){return score().all.find(p=>p.ref===ref)}
 const current=()=>getPlan(studio)||score().best||score().all[0];
 function popup(title,html,wide=false){
  modal.innerHTML=row(heading(title),ib('close','close','닫기'),'modalHead')+`<div class="body">${html}<div id="error" role="alert"></div></div>`;
+ const label=modal.querySelector('h2');label.id='modalTitle';label.tabIndex=-1;
  modal.className=wide?'wide':'';
- if(!modal.open)modal.showModal();
+ if(!modal.open){guardModal();modal.showModal()}else $('#modalTitle')?.focus();
  modal.scrollTop=0;
 }
 function err(t){if(modal.open)$('#error').textContent=t;else notice(t)}
@@ -47,15 +48,23 @@ async function sync(event){
  if(busy)return;
  busy=true;
  try{
+  const prior=log;
   if(event){
     log=log.filter(x=>x.domain!==event.domain||x.ref!==event.ref||x.kind!==event.kind);
     if(event.op==='save')log.unshift({...event,changed:Date.now()});
   }
   started=loaded=true;
-  if(event){rotated='';sortIndex=-1;if(page==='write'&&event.kind==='option'&&event.op==='remove')page='library';}
-  if(event){modal.close();previous=null;pinned='';notice(event.op==='remove'?'삭제하고 추천을 다시 계산했어요.':'저장하고 추천에 반영했어요.')}
-  if(!modal.open&&(page!=='write'||event))render();else foot();
-  if(event?.kind==='choice'&&event.op==='save')saved(event);
+  if(event){rotated='';answer=null;if(page==='write'&&event.kind==='option'&&event.op==='remove')page='library';}
+  if(event){
+   previous=null;
+   if(pinned===event.ref)pinned='';
+   if(event.kind==='option'&&event.op==='remove')delete drafts[event.ref];
+   if(event.kind!=='choice'||event.op==='remove'){
+     finishPopup();notice(event.op==='remove'?'삭제하고 추천을 다시 계산했어요.':'후보를 저장했어요.');
+   }else {clearTimeout(timeout);$('#toast').textContent='';$('#toast').className=''}
+  }
+  render();
+  if(event?.kind==='choice'&&event.op==='save')saved(event,prior);
  }catch(error){console.error(error);err('처리 중 문제가 생겼어요. 다시 시도해 주세요.')}
  finally{busy=false}
 }
@@ -72,13 +81,13 @@ function schedule(p){
  return `<section class="panel">${row(heading('예상 작업 시간','clock'),`<strong>${done.length} <small>/ ${p.tasks.length}</small></strong>`)}
  <progress value="${time}" max="${p.cost}" aria-label="예상 시간 기준 진행률"></progress>
  ${p.tasks.map(([t,m],i)=>`<label class="task"><input type="checkbox" data-task="${i}" data-ref="${p.ref}" ${checks[p.ref+t]?'checked':''}><span>${e(t)}</span><small>${m}분</small></label>`).join('')}
- ${row('<span>남은 예상 시간</span>',`<b>${p.cost-time}분</b>`,'total')}
+ ${row('<span>남은 예상 시간</span>',`<b>${fmtAmount(p.cost-time,'분')}</b>`,'total')}
  ${page==='home'?b('studio','작업실 열기','full',p.ref,'write'):''}</section>`;
 }
 
 function rows(){
  const s=score();
- return s.all.slice().sort((a,z)=>Number(z===s.best)-Number(a===s.best)||Number(z.usable)-Number(a.usable)||z.net-a.net).filter(x=>(filter==='all'||x.status===filter)&&[x.title,x.type,x.project,x.source].join(' ').toLowerCase().includes(search.toLowerCase())).map(x=>`<button class="opp" data-act="details" data-id="${x.ref}">${tile(x)}<span><b>${e(x.title)}</b><small>${e(x.type)} · ${e(x.project)} ${x.chosen?'· '+actions[x.chosen.action]:''}</small></span><span class="when">${when(x)}<small>${e(x.date?.slice(5).replace('-','. '))}</small></span>${status(x)}</button>`).join('')||'<p class="empty">조건에 맞는 기회가 없습니다.</p>';
+ return s.all.filter(x=>(filter==='all'||x.status===filter)&&[x.title,x.type,x.project,x.source].join(' ').toLowerCase().includes(search.toLowerCase())).map(x=>`<button class="opp" data-act="details" data-id="${x.ref}">${tile(x)}<span><b>${e(x.title)}</b><small>${e(x.type)} · ${e(x.project)} ${x.chosen?'· '+actions[x.chosen.action]:''}</small></span><span class="when">${when(x)}<small>${e(x.date?.slice(5).replace('-','. '))}</small></span>${status(x)}</button>`).join('')||'<p class="empty">조건에 맞는 기회가 없습니다.</p>';
 }
 function inbox(s){
  return `<section class="panel inbox">${row(heading('기회함  '+s.all.length),`<div class="buttons">${ib('search','search','기회 검색')}${ib('add','plus','새 기회 추가')}</div>`)}<div id="searchbox" ${search?'':'hidden'}><input type="search" id="search" value="${e(search)}" placeholder="공고명이나 프로젝트로 찾기"></div>
@@ -94,13 +103,13 @@ function learned(){
 
 const areaIcons={opportunity:'award',shopping:'bag',travel:'plane',career:'case',project:'box',devops:'code',life:'home'};
 Object.assign(paths,{bag:'M5 7h14l2 14H3L5 7Zm4 2V6a3 3 0 0 1 6 0v3',plane:'m2 13 8-3V5a2 2 0 0 1 4 0v5l8 3v3l-8-1v4l3 2v1l-5-1-5 1v-1l3-2v-4l-8 1z',case:'M3 7h18v14H3zM8 7V4h8v3M3 12q9 4 18 0M12 12v4',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',won:'M4 6l4 12 4-12 4 12 4-12M2 11h20',cycle:'M3 5v5h5M3 10a9 9 0 0 1 16-3M21 19v-5h-5m5 0a9 9 0 0 1-16 3',library:paths.list,check:'M4 12l5 5L20 6',more:'M9 6l6 6-6 6',bell:'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 3 4 0'});
-const brief=p=>facts(p).map(([k,v])=>k+' '+v).join(' · ');
+const brief=p=>[duration(p),...facts(p).map(([k,v])=>k+' '+v)].filter(Boolean).join(' · ');
 const timeText=p=>fmtAmount(p.cost,'분');
 function stats(p,compact=false){
  const list=facts(p);
- if(p.ref==='dot'&&p.cost>20)list[0][0]='글·자료 준비';
- if(p.ref==='dot')list[2]=['마감',Number(p.date.slice(5,7))+'월 '+Number(p.date.slice(8))+'일'];
- return `<dl class="metrics ${compact?'compact':''}">${list.map(([k,v],i)=>`<div><dt>${icon(['clock','won','cal'][i])}${e(k)}</dt><dd class="${v==='미확인'?'uncertain':''}">${e(v)}</dd></div>`).join('')}</dl>`;
+
+
+ return `<dl class="metrics ${compact?'compact':''}">${list.map(([k,v],i)=>`<div><dt>${icon(['clock','won','cal'][i])}${e(k)}</dt><dd class="${v==='미확인'?'uncertain':''}">${e(v)}</dd></div>`).join('')}</dl>${duration(p)?'<div class="year"><b>'+duration(p)+'</b> · 준비와 참여 시간 합계</div>':''}${p.date?'<small>마감 '+e(p.date)+'</small>':''}`;
 }
 function totalPrice(p){
  if(p.domain!=='shopping')return '';
@@ -120,83 +129,116 @@ const personal=p=>{
  const down=p.matches?.filter(t=>t.prefer<t.avoid).map(t=>t.factor)||[];
  return [up.length?'선호한 요소 · '+up.slice(0,2).join(', '):'',down.length?'주의할 요소 · '+down.slice(0,2).join(', '):''].filter(Boolean).join(' / ');
 };
+
 const dotInfo=()=>b('info','체험판 안내','flat mint');
-function domainOptions(){
- const custom=inDomain('option');
- const options=custom.length?custom:examples[d].map(([title,...ids],i)=>({title,ref:'example-'+d+i,domain:d,tags:ids.map(n=>traits[d][n]),example:true,estimates:illustrative[d][i]}));
- return options.map(x=>({...x,...signals(d,x.tags,log),chosen:inDomain('choice').find(a=>a.ref===x.ref)})).sort((a,b)=>b.net-a.net);
+const priorities={};
+function pool(domain=d,history=log){
+ const own=history.filter(x=>x.domain===domain&&x.kind==='option');
+ if(domain==='opportunity')return [...own.map(x=>({...x,type:'추가한 기회',why:x.fact||'참여 조건을 확인하세요.',ask:'참가 자격과 접수 기한을 확인하세요.'})),...seeds(domain)];
+ return own.length?own:seeds(domain);
 }
-function scenario(){
- const opp=d==='opportunity',s=opp?score():null,arr=opp?s.ranked:domainOptions();
- const active=arr.filter(x=>!['skip','wait'].includes(x.chosen?.action));
- const leader=opp?s.best:arr.length>1&&active[0]?.net>0&&active[0].net>(active[1]?.net??0)?active[0]:null;
- const selected=arr.find(x=>x.ref===rotated);
- return {opp,s,arr,leader,selected,p:selected||leader};
+function rank(domain=d,history=log,opts=c){
+ return bestOrder(domain,pool(domain,history),opts,history,domain==='opportunity'?pinned:'',priorities[domain]||'');
+}
+const domainOptions=()=>rank().all;
+const explainExtra=p=>`<small class="extra">${extraFields[p.domain][0]} · ${e(extraValue(p))}</small>`;
+function rankWhy(p,all){
+ const lines=[];
+ if(p.ref===pinned)lines.push('내가 고정한 후보예요.');
+ if(p.goal===(page==='compare'?game.goal:c.goal))lines.push('목표와 일치해요. '+goals[c.goal]);
+ if(priorities[d])lines.push(priorities[d]+' 우선');
+ const val=personal(p);
+ if(val)lines.push(val);
+ else if(p.preference){lines.push(p.learnedFocus?'선택 이력 · '+p.learnedFocus+' 중시':p.preference>0?'이전 선택과 잘 맞아요.':'이전 선택에서 아쉬웠던 점이 있어요.')}
+ if(d==='shopping'&&annual(p)!=null){
+  const cheap=byMetric(all.filter(x=>annual(x)!=null),1)[0];
+  if(cheap&&annual(cheap)>annual(p))lines.push(cheap.title+'보다 1년에 '+fmtAmount(annual(cheap)-annual(p),'원')+' 저렴해요.');
+ }
+ if(all.length>1){
+  for(const [name,w,v] of p.parts)if(v===1&&['예상 비용','시간'].includes(name)){
+   if(name==='시간')lines.push(d==='shopping'?'배송이 가장 빨라요.':'예상 시간이 가장 짧아요.');
+   else if(!lines.some(s=>s.includes('저렴해요')))lines.push(p.purchaseOnly?'확인된 구매가가 가장 낮아요.':'예상 비용이 가장 낮아요.');
+  }
+ }
+ if(p.pros?.length&&!lines.length)lines.push(p.pros.slice(0,2).join(' · '));
+ return lines.length?lines:[p.reason||'예상값과 후보의 특징을 함께 살펴보세요.'];
+}
+function rationale(p){
+ if(!p.parts)return '<p>'+e(p.reason||'현재 추천에서 제외했어요.')+'</p>';
+ const assess=v=>v==null?'차이 없음·정보 부족':v>0.51?'유리':v<0.49?'불리':'중립';
+ return `<h3>추천 기준</h3><p>${e(rankWhy(p,rank().ranked).join(' · '))}</p>
+ ${p.risks.length?'<p class="warn">확인할 점 · '+e(p.risks.join(', '))+'</p>':''}
+ <details><summary>항목별 반영 비중 보기</summary>${p.parts.map(([n,w,v])=>row(e(n)+' '+w+'%','<small>'+assess(v)+'</small>')).join('')}
+ <p>직접 고른 우선 기준과 기회 목표를 먼저 적용해요. 정보가 없으면 중립으로 두고, 숫자와 특징은 같은 분야 안에서 비교해요. 쇼핑은 1년 지출을 비교하고, 이를 계산할 수 있는 후보가 두 개 미만이면 구매가를 비교해요. 프로젝트와 생활은 초기 비용과 12개월 비용을 합산해요. 비중은 체험용 초기값이에요.</p></details>`;
+}
+function focusBar(){
+ return `<label class="focusLabel">우선 기준<select id="priority">${opt(Object.fromEntries([['','종합 추천'],...profiles[d].focus.map(x=>[x,x+(x==='연봉'?' 높은 순':x===labels[d][0]||['총 소요 시간','참여 시간','완료까지'].includes(x)?' 짧은 순':' 낮은 순')])]),priorities[d]||'')}</select></label>`;
 }
 function nextItem(id){
- const {arr}=scenario(),idx=arr.findIndex(p=>p.ref===id);
- rotated=arr[(idx+1)%arr.length]?.ref||'';
- go('home');
+ const arr=rank().ranked;
+ rotated=arr[(arr.findIndex(p=>p.ref===id)+1)%arr.length]?.ref||'';
+ render();remember(true);
 }
-function lead(p){
- const tag=personal(p);
-
- if(p.domain!=='opportunity')return tag||'저장된 기준과 비용을 비교하고 마음에 드는 쪽을 골라 보세요.';
- if(p.ref==='dot')return (when(p)==='D-1'?'내일 마감이에요. ':'')+(p.cost===20?'Provy Twin을 써 본 이야기로 글 한 편을 준비했어요.':'소개글과 함께 '+(p.cost===60?'비교 화면 두 장':'화면과 짧은 영상')+'을 준비해 보세요.');
- if(p.stage==='review')return '참여 조건을 확인하기 전, '+p.format+'부터 만들어 볼 수 있어요.';
- return p.fact||'이 기회의 준비 내용과 마감일을 확인해 보세요.';
-}
-function spotlight(a){
- const {p,opp,arr,leader,selected,s}=a;
- const wrap=(body,cl='')=>`<section class="spot ${cl}"><div class="spotbody"><div class="eyebrow">${icon('spark')} 닷과 함께 고르는 나의 다음 선택</div>${body}</div></section>`;
- if(!started)return wrap('<h1>추천을 준비하고 있어요</h1><p>선택 이력과 후보를 확인하고 있어요.</p>','emptySpot');
- if(!p){
-  if(d==='shopping'&&arr[0]?.example&&!inDomain('choice').length){
-    const cheap=byMetric(arr,1)[0],better=byMetric(arr,3)[0];
-    return wrap(`<h1>살 때 싼 제품이<br>1년 뒤에도 쌀까요?</h1><p>${fmtAmount(metricValues(cheap)[1],'원')}짜리 구독형보다 ${fmtAmount(metricValues(better)[1],'원')}짜리 기본형이<br> 1년 동안 <strong>${fmtAmount(annual(cheap)-annual(better),'원')}</strong> 더 저렴해요.</p>
-    <div class="buttons">${b('annual','1년 비용 비교하기','primary','','compare')}${b('add','직접 추가','flat','','plus')}</div><small class="disclaimer">가상 제품 3종 · 새로고침하면 기록이 지워져요</small>`,'emptySpot');
-  }
-  if(!opp&&arr.length===1)return wrap(`<h1>${e(arr[0].title)}와 비교할<br>후보를 하나 더 알려주세요</h1>${stats(arr[0])}<div class="buttons">${b('add','비교 후보 추가','primary','','plus')}${b('optionDetails','후보 보기','',arr[0].ref)}</div>`);
-  if(!opp||s.ties.length>1)return wrap(`<h1>${opp?'어느 기회가 더 끌리나요?':({shopping:'어떤 제품이 더 끌리나요?',travel:'어떤 여행을 떠나고 싶나요?',project:'무엇부터 만들어 볼까요?',career:'어떤 일자리가 더 끌리나요?',life:'어떤 방식이 더 편할까요?',devops:'어떻게 개발을 맡길까요?'})[d]}</h1><p>${arr[0]?.example?'예시로 먼저 비교해 보세요. 실제 후보도 추가할 수 있어요.':'후보의 시간과 비용을 보고 하나를 골라 보세요.'}</p><div class="buttons">${b('showOptions','후보 비교하기','primary','','compare')}${b('add','직접 추가','flat','','plus')}</div>`,'emptySpot');
-  const old=s.all.find(x=>x.chosen?.action==='go'&&x.usable);
-  return wrap(`<h1>${old?'진행 중인 작업을 이어갈까요?':'지금 추천할 새 기회가 없어요'}</h1><p>${old?e(old.title):'후보함에서 보류한 기회와 확인할 내용을 살펴보세요.'}</p><div class="buttons">${old?b('studio','작업 이어가기','primary',old.ref,'write'):b('page','후보함 열기','primary','library','list')}${b('settings','추천 조정','flat','','filter')}</div>`,'emptySpot');
+function spotlight(s){
+ const p=s.ranked.find(x=>x.ref===rotated)||s.best;
+ const wrap=(body,cl='')=>`<section class="spot ${cl}"><div class="spotbody"><div class="eyebrow">${icon('spark')} 닷이 찾고, 트윈이 비교하고, 내가 결정합니다.</div>${body}</div></section>`;
+ const ask=b('helpDot','닷에게 물어보기','flat','','spark');
+ if(!s.ranked.length){
+  const last=s.done[0];
+  return wrap(`<h1>${last?'선택을 마쳤어요':'지금 추천할 후보가 없어요'}</h1><p>${last?e(last.title)+' · 선택 이력에서 이유와 만족도를 남길 수 있어요.':'후보함에서 보류한 항목과 필요한 조건을 확인해 보세요.'}</p>
+  <div class="buttons">${last&&d==='opportunity'?b('studio','작업 이어가기','primary',last.ref):b('page','후보함 열기','primary','library')}${b('add','새 후보 추가','','','plus')}${ask}</div>`,'emptySpot');
  }
- const label=selected&&selected!==leader?'다른 후보':p.example?(opp?'가상 예시':'선택 이력으로 고른 예시'):p.ref===pinned?'직접 고른 후보':p.stage==='review'?'참여 전 검토':'오늘의 추천';
- const title=p.ref==='dot'?'AI 활용 경험을<br>글로 남겨볼까요?':e(p.title);
- const terms=p.ref==='dot'?['개인 참여','공개 게시',p.cost===20?'글만으로 가능':p.format]:p.tags.slice(0,4);
- const action=opp?b('studio',p.stage==='review'?'검토 메모 보기':'초안 보기','primary',p.ref,'write'):b('record','이걸로 선택','primary',p.ref,'check',`data-go="1"`);
- return wrap(`<div class="kicker">${e(label)}<i></i>${domains[d]}${p.date?' · '+when(p):''}</div><h1>${title}</h1><p>${e(lead(p))}</p>
- ${stats(p)}${totalPrice(p)}<div class="traits">${e(terms.join('  ·  '))}</div>
- ${opp&&personal(p)?`<div class="signal">${e(personal(p))}</div>`:''}
- <div class="buttons">${action}${arr.length>1?b('another','다른 후보','',p.ref,'cycle'):''}${b(opp?'details':'optionDetails','판단 근거','flat',p.ref)}</div>`);
+ if(!p||(!p.example&&s.all.length===1)){
+  return wrap(`<h1>${p?e(p.title)+'와 비교할 후보를 더해 보세요':'종합 점수가 같은 후보가 있어요'}</h1>
+   ${p?stats(p)+totalPrice(p):'<p>중요한 기준을 골라 비교해 보세요. 동점은 이름순으로 표시해요.</p>'}
+   <div class="buttons">${p?b('add','비교 후보 추가','primary','','plus'):b('page','후보 비교하기','primary','library')}${p?b('record','이걸로 결정','',p.ref,'','data-go="1"'):''}${ask}</div>`,'emptySpot');
+ }
+ const opp=d==='opportunity',lead=s.best?.ref===p.ref;
+ const title=p.title;
+ const why=rankWhy(p,s.ranked);
+ const label=lead?(s.ranked.length===1?'남은 후보':'트윈 추천'):'다른 후보';
+ const first=b('record',opp?'진행 결정':'이걸로 결정','primary',p.ref,'check','data-go="1"');
+ return wrap(`<div class="kicker">${label} <i></i> ${d==='shopping'&&p.example?'무선 키보드':domains[d]}${p.example?' · 가상 예시':''}${p.date?' · '+when(p):''}</div>
+ <h1>${e(title)}</h1><p>${e(why.slice(0,2).join(' · '))}</p>
+ ${stats(p)}${totalPrice(p)}
+ <div class="traits">${e(p.tags.slice(0,3).join(' · '))} ${explainExtra(p)}</div>
+ <div class="buttons">${opp?b('studio','초안 보기','primary',p.ref,'write'):first}${s.ranked.length>1?b('another','다른 후보','',p.ref,'cycle'):''}${b(opp?'details':'optionDetails','판단 근거','flat',p.ref)}</div>
+ <div class="spotlinks">${opp?first:d==='shopping'?b('annual','1년 비용 비교하기','flat mint','','compare'):b('page','후보 비교하기','flat mint','library','compare')}${ask}</div>`);
 }
-function fields(a){
- const rows=a.opp&&!a.p&&a.s.ties.length>1?a.s.ties:a.arr;
- if(!rows.length)return '';
- const visible=a.opp&&a.p?rows.filter(t=>t.ref!==a.p.ref):rows;
- if(!visible.length)return '';
- return `<section id="options" tabindex="-1">${row(heading(a.opp&&a.p?'다른 기회':domains[d]+' 후보 비교'),b('page','모두 보기','flat','library','list'))}
- ${!a.opp&&visible[0]?.example?'<small>비교 예시 · 시간과 금액은 가상의 값입니다.</small>':''}
- <div class="options">${visible.slice(0,3).map(p=>`<button class="option" data-act="${a.opp?'details':'optionDetails'}" data-id="${p.ref}">${row(`<span class="tile ${p.ref}">${icon(a.opp?({icst:'code',nim:'box',sense:'book',paw:'spark',chart:'compare',dot:'award'})[p.ref]||'box':areaIcons[d])}</span>`,a.opp?status(p):'<small>'+e(p.tags[0]||'')+'</small>')}<b>${e(p.title)}</b><small>${e(brief(p))}</small>${d==='shopping'?'<strong>1년 예상 지출 '+fmtAmount(annual(p),'원')+'</strong>':''}<span>${e(p.tags.slice(a.opp?0:1,3).join(' · '))}</span></button>`).join('')}</div></section>`;
+function fields(s){
+ if(!s.ranked.length)return '';
+ return `<section id="options">${row(heading(domains[d]+' 후보 비교'),b('page','모두 보기','flat','library','list'))}
+ <small>${s.ties.length>1?'동점 후보는 이름순으로 표시해요.':'후보를 누르면 추천 근거와 선택할 때 주의할 점을 볼 수 있어요.'}</small>
+ <div class="options">${s.ranked.slice(0,3).map((p,i)=>`<button class="option" data-act="${d==='opportunity'?'details':'optionDetails'}" data-id="${p.ref}">${row(`<span class="tile ${p.ref}">${icon(areaIcons[d])}</span>`,'<small>'+(s.ties.length>1&&s.ties.includes(p)?'공동 1위':(i+1)+'위')+'</small>')}<b>${e(p.title)}</b><small>${e(brief(p))}</small>${d==='shopping'?'<strong>1년 예상 지출 '+fmtAmount(annual(p),'원')+'</strong>':''}<span>${e(p.tags.slice(0,2).join(' · '))}</span></button>`).join('')}</div></section>`;
 }
 function home(){
- const a=scenario();
- return `${!loaded&&started?row('기본 후보를 표시합니다.',b('sync','다시 시도','flat mint'),'note'):''}${previous?row(`<span>${e(previous.msg)} · ${e(previous.plan)} ${previous.plan===short(a.s?.best)?'유지':'대신 '+e(short(a.s?.best))}</span>`,b('undo','되돌리기','flat mint'),'note'):''}
- ${spotlight(a)}<section class="chooseArea">${row(heading('분야별 추천'),b('add','후보 추가','flat mint','','plus'))}${groupBar()}</section>${fields(a)}
- <div class="buttons minor">${a.opp?b('settings','추천 조정','flat','','filter'):''}${b('helpDot','닷에게 물어볼 문장 만들기','flat','','spark')}${b('page','판단 비교 체험','flat','compare','compare')}</div>`;
+ const s=rank();
+ return `${previous&&d==='opportunity'?row(`<span>${e(previous.msg)} · ${e(previous.plan)} → ${e(short(s.best))}</span>`,b('undo','되돌리기','flat mint'),'note'):''}
+ ${spotlight(s)}
+ <section class="chooseArea">${row(heading('분야별 추천'),b('add','후보 추가','flat mint','','plus'))}${groupBar()}</section>
+ <div class="toolrow">${focusBar()}${s.all.some(x=>x.example)?'<small>가상 예시 · 이 탭에서만 체험할 수 있어요.</small>':''}${d==='opportunity'?b('settings','추천 조정','flat','','filter'):''}${b('page','판단 비교 체험','flat','compare','compare')}</div>
+ ${fields(s)}
+ ${s.done.length||s.held.length?b('page','결정·보류 내역 보기','flat mint','library'):''}`;
+}
+function choiceBadge(p){
+ return p.chosen?listTags([actions[p.chosen.action]],'check'):d==='opportunity'?status(p):'';
 }
 function optionDetails(id){
  const p=domainOptions().find(x=>x.ref===id);if(!p)return;
- popup('후보 살펴보기',`<small>${domains[d]}${p.example?' · 예시':''}</small><h2>${e(p.title)}</h2>${stats(p,true)}${totalPrice(p)}<small>${e(basis(p))}</small><h3>선택할 때 볼 점</h3><div class="tags">${listTags(p.tags)}</div>${p.matches.length?evidence(p.matches):'<p>결정할 때 중요했던 점을 남기면 다음 추천에 반영해요.</p>'}
- <div class="buttons">${b('record','이걸로 선택','primary',p.ref,'check','data-go="1"')}${b('record','보류 또는 건너뛰기','flat',p.ref)}</div>${p.example?'':`<div class="buttons">${b('edit','후보 수정','flat mint',p.ref)}${b('remove','삭제','flat danger',p.ref)}</div>`}`);
+ popup('후보 살펴보기',`<small>${domains[d]}${p.example?' · 예시':''}</small><h2>${e(p.title)} ${choiceBadge(p)}</h2>${stats(p,true)}${totalPrice(p)}${explainExtra(p)}<p>${e(basis(p))}</p>
+ <div class="tags">${listTags(p.tags)}</div>${rationale(p)}${evidence(p.matches)}
+ <div class="buttons">${p.chosen?b('record','결정 수정','primary',p.ref):b('record','이걸로 선택','primary',p.ref,'check','data-go="1"')+b('record','보류 또는 건너뛰기','flat',p.ref)}</div>${p.example?'':`<div class="buttons">${b('edit','후보 수정','flat mint',p.ref)}${b('remove','삭제','flat danger',p.ref)}</div>`}`);
 }
 function library(){
- const opp=d==='opportunity',a=opp?score():null,options=opp?a.all:domainOptions();
- const sorted=sortIndex<0?options:byMetric(options,sortIndex);
+ const opp=d==='opportunity',a=rank();
+ const sorted=sortIndex<0?a.ranked:byMetric(a.ranked,sortIndex);
+ const cards=xs=>xs.map(x=>`<button class="item" data-act="${opp?'details':'optionDetails'}" data-id="${x.ref}">${row(`<b>${e(x.title)} ${x.example?'<small>예시</small>':''}</b>`,choiceBadge(x)||icon('more'))}${stats(x,true)}${totalPrice(x)}${explainExtra(x)}<small>${e(x.tags.join(' · '))}</small>${!x.usable?'<small>'+e(x.reason)+'</small>':''}${evidence(x.matches)}</button>`).join('');
  return `<div class="grid"><div class="stack"><section class="panel shelf">${row(heading(domains[d]+' 비교'),b('add','후보 추가','','','plus'))}
- <div class="sorts">${['추천순',labels[d][0]+' 짧은 순',labels[d][1]+' 낮은 순',...(d==='shopping'?['1년 비용 낮은 순']:[])].map((t,i)=>b('sort',t,'flat',i===3?3:i-1,'',`aria-pressed="${sortIndex===(i===3?3:i-1)}"`)).join('')}</div>
- <p>${options[0]?.example?'가상 예시예요. 후보를 눌러 선택하고, 중요했던 기준을 남겨 보세요.':'예상값을 기준으로 비교해요. 미확인 항목은 정렬할 때 뒤에 표시해요.'}</p>
- ${sorted.map(x=>`<button class="item" data-act="${opp?'details':'optionDetails'}" data-id="${x.ref}">${row(`<b>${e(x.title)}</b>`,opp?status(x):icon('more'))}${stats(x,true)}${totalPrice(x)}<small>${e(x.tags.join(' · '))}</small>${evidence(x.matches)}</button>`).join('')}</section>
+ ${focusBar()}<div class="sorts">${[['추천순',-1],...(opp?[['총 소요 시간 짧은 순',4]]:[]),[labels[d][0]+' 짧은 순',0],[labels[d][1]+' 낮은 순',1],...(d==='shopping'?[['1년 비용 낮은 순',3]]:[])].map(([t,i])=>b('sort',t,'flat',i,'',`aria-pressed="${sortIndex===i}"`)).join('')}</div>
+ <p>${sortIndex<0?(a.ties.length>1?'추천 점수가 같은 후보는 이름순이에요.':'홈과 같은 추천 순서예요. 후보를 눌러 이유를 확인하세요.'):'보기 순서만 바뀌어요. 미확인은 마지막에 표시해요.'}</p>
+ ${cards(sorted)||'<p>미결 후보가 없어요.</p>'}
+ ${a.done.length?'<h3>결정한 후보</h3>'+cards(a.done):''}
+ ${a.held.length?'<h3>보류·건너뛰기·조건 확인</h3><p>후보를 열어 결정을 수정하거나 기록을 삭제할 수 있어요.</p>'+cards(a.held):''}</section>
  ${opp?`<details><summary>기회 이름과 상태로 검색</summary>${inbox(a)}</details>`:''}</div><aside>${feed()}${learned()}${opp?b('settings','추천 조정','','','filter'):''}</aside></div>`;
 }
 
@@ -204,30 +246,29 @@ function library(){
 function historyPage(){
  const rows=inDomain('choice');
  return `<div class="grid"><section class="panel">${row(heading(domains[d]+' · '+rows.length+'건'),b('record','선택 기록','primary','','plus'))}<p>${state} · 저장한 결정만 집계합니다.</p>
- ${rows.map(x=>`<article class="record">${row(`<b>${e(x.title)}</b>${listTags([actions[x.action]])}`,b('record','수정','flat mint',x.ref))}<small>${new Date(x.changed).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})} · ${e(x.context)}</small><p>${e(x.reason)}</p><div class="tags">${listTags(x.up.map(t=>'선호 · '+t),'fav')}${listTags(x.down.map(t=>'기피 · '+t),'avoid')}</div></article>`).join('')||'<p class="empty">결정을 저장하면 여기에 표시됩니다.</p>'}</section><aside>${learned()}${feed()}</aside></div>`;
+ ${rows.map(x=>`<article class="record">${row(`<b>${e(x.title)}</b>${listTags([actions[x.action]])}`,b('record','수정','flat mint',x.ref))}<small>${new Date(x.changed).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})} · ${e(x.context)}</small>${x.focus?'<p>중요한 수치 · '+e(x.focus)+'</p>':''}${x.rating?'<p>사용 후 평가 · '+(x.rating===1?'만족':'아쉬움')+'</p>':''}<p>${e(x.reason)}</p><div class="tags">${listTags(x.up.map(t=>'선호 · '+t),'fav')}${listTags(x.down.map(t=>'기피 · '+t),'avoid')}</div></article>`).join('')||'<p class="empty">결정을 저장하면 여기에 표시됩니다.</p>'}</section><aside>${learned()}${feed()}</aside></div>`;
 }
 function formLabel(name,title,value='',attrs=''){
  return `<label>${title}<input name="${name}" value="${e(value)}" ${attrs}></label>`;
 }
 const submit=t=>`<button class="primary" type="submit">${t}</button>`;
-const short=p=>p?.format||'추천 보류';
+const short=p=>p?.title||'추천 보류';
 
 function prefs(){
  popup('기회 추천 조정',`<form id="prefs"><p>그대로 두면 마감일과 준비 상태, 선택 이력으로 추천해요.</p>
- <label>작업에 쓸 수 있는 시간 (선택)<input type="number" name="minutes" min="1" max="525600" placeholder="제한 없음 · 분 단위" value="${c.minutes??''}"></label>
  <label>우선 목표<select name="goal">${opt({...goals,smart:'자동 추천'},c.goal)}</select></label>
- <details><summary>준비 방식과 일정</summary>
+ <details><summary>참여 조건과 일정</summary>
  ${formLabel('day','판단 기준일',c.day,'type="date" min="2000-01-01" max="2100-12-31" required')}
- ${Object.entries({story:'경험 공유 글 포함',screen:'시간을 지정하면 화면 캡처 계획 포함',film:'시간을 지정하면 시연 영상 계획 포함',noLive:'실시간 영어 발표 필수인 기회 제외'}).map(([k,t])=>`<label class="task">${t}<input name="${k}" type="checkbox" ${c[k]?'checked':''}></label>`).join('')}
- <p>경험 공유 글은 기본 20분, 캡처 포함 약 1시간, 영상 포함 약 2시간 30분으로 예상해요.</p></details>
+ ${Object.entries({story:'경험 공유 글 포함',noLive:'실시간 영어 발표 필수인 기회 제외'}).map(([k,t])=>`<label class="task">${t}<input name="${k}" type="checkbox" ${c[k]?'checked':''}></label>`).join('')}
+ </details>
  <div class="buttons">${submit('추천에 적용')}${b('defaults','자동 추천으로 복원','flat')}</div></form>`);
 }
 function details(id){
  const p=getPlan(id),obj=score(),other=obj.ranked.find(x=>x.ref!==id);
  popup('판단 근거',`${row(heading(p.title),status(p))}<p>${e(p.date||'일정 미확인')} · ${e(p.source)}</p>
- ${stats(p,true)}<p>${e(basis(p))}</p>${workBreakdown(p)}
+ ${stats(p,true)}${explainExtra(p)}${rationale(p)}<p>${e(basis(p))}</p>${workBreakdown(p)}
  <h3>판단에 반영한 내용</h3><p>${e(p.reason)} ${p.stage==='review'?'지금은 공개 자료만 검토할 수 있어요.':''}</p>
- <div class="tags">${listTags(p.tags)}</div>${p.matches.length?evidence(p.matches):'<p>일치하는 선택 이력이 없어 마감과 준비 가능 여부를 먼저 봤어요.</p>'}
+ <div class="tags">${listTags(p.tags)}</div>${p.matches.length?evidence(p.matches):'<p>직접 일치하는 선호 태그가 없어요.</p>'}
  ${other?`<div class="note">다른 후보 · ${e(other.title)}<br>${e(brief(other))}<br>${e(other.stage==='review'?other.ask:other.reason)}</div>`:''}
  <details><summary>출처와 확인할 사항</summary><p>${e(p.fact)}</p><p>${e(p.ask)}</p><p>${e(p.shift)}</p>${p.url?`<a href="${e(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">원문 열기</a>`:''}</details>
  <div class="buttons">${b('studio',p.status==='ready'?'초안 보기':'메모 보기','primary',id)}${b('record','결정 기록','',id)}${b('settings','추천 조정','flat')}</div>
@@ -270,6 +311,7 @@ function candidate(v={}){
  const is=d==='opportunity';
  popup(v.kind==='option'?'후보 수정':'후보 추가',`<form id="option" data-ref="${v.kind==='option'?v.ref:'custom-'+(v.ref||nextId())}">${formLabel('title',is?'기회 이름':'비교할 후보',v.title,'required maxlength="90"')}
  ${amounts(v)}
+ ${formLabel('extra',extraFields[d][0]+(extraFields[d][1]?' ('+extraFields[d][1]+')':''),v.extra??'',extraFields[d][1]?'type="number" placeholder="선택" min="0" max="'+(d==='career'?7:99999999)+'"':'maxlength="70" placeholder="선택"')}
  ${is?`<div class="pair">${formLabel('date','마감일',v.date,'type="date" min="2000-01-01" max="2100-12-31"')}
  <label>참가 조건<select name="stage">${opt({check:'미확인',ok:'자격·기한 확인',applied:'이미 신청',ineligible:'자격 미달'},v.stage)}</select></label></div>
  <label>준비할 내용<textarea name="fact" maxlength="500">${e(v.fact||v.summary)}</textarea></label>
@@ -283,59 +325,108 @@ function candidate(v={}){
 function record(id,preselect=false){
  const old=inDomain('choice').find(x=>x.ref===id),p=d==='opportunity'?getPlan(id):domainOptions().find(x=>x.ref===id);
  const tags=[...new Set([...(p?.tags||[]),...(old?.up||[]),...(old?.down||[]),...factorsFor(d,log)])];
- const first=p?.tags.length||4;
+ const first=Math.min(p?.tags.length||3,4);
  popup(old?'내 선택 수정':'결정 기록',`<form id="choice" data-ref="${id||nextId()}">
- ${p?`<h2>${e(p.title)}</h2><input type="hidden" name="title" value="${e(old?.title||p.title)}"><small>${p.example?'예시 · ':''}${e(brief(p))}</small>`:formLabel('title','무엇을 결정했나요?',old?.title,'required maxlength="90"')}
+ ${p?`<h2>${e(p.title)}</h2><input type="hidden" name="title" value="${e(p.title)}"><small>${p.example?'예시 · ':''}${e(brief(p))}</small>`:formLabel('title','무엇을 결정했나요?',old?.title,'required maxlength="90"')}
  <div class="tags">${Object.entries(actions).map(([k,t])=>`<label class="checkTag"><input type="radio" name="action" value="${k}" ${(preselect?'go':old?.action)===k?'checked':''} required>${t}</label>`).join('')}</div>
- <h3>어떤 점이 중요했나요? <small>선택 사항</small></h3><p>선호하거나 피하고 싶은 점을 고르면 다음 ${domains[d]} 추천에 반영해요.</p>
+ <h3>어떤 점이 중요했나요? <small>선택 사항</small></h3>
+ <small>선호·기피를 고르면 다음 ${domains[d]} 추천에 반영해요.</small>
  <div class="votes">${tags.slice(0,first).map(t=>voteRow(t,old)).join('')}</div>
- <details ${old?'open':''}><summary>다른 기준과 메모 추가</summary><div class="votes">${tags.slice(first).map(t=>voteRow(t,old)).join('')}</div>${customInput(true)}
+ <label>중요한 수치<select name="focus">${opt(Object.fromEntries([['','선택 안 함'],...profiles[d].focus.map(t=>[t,t+(t==='연봉'?' 높을수록':t===labels[d][0]||['총 소요 시간','참여 시간','완료까지'].includes(t)?' 짧을수록':' 낮을수록')])]),old?.focus||'')}</select></label>
+ ${old?`<label class="rating" ${preselect||old.action==='go'?'':'hidden'}>사용 후 평가<select name="rating">${opt({'0':'아직 평가하지 않음','1':'만족','-1':'아쉬움'},String(old.rating||0))}</select></label>`:''}
+ <details><summary>다른 기준과 메모 추가</summary><div class="votes">${tags.slice(first).map(t=>voteRow(t,old)).join('')}</div>${customInput(true)}
  <label>나만 볼 메모<textarea name="reason" maxlength="290">${e(old?.reason)}</textarea></label></details>
  <small>이 탭에만 저장돼요. 새로고침하면 지워져요.</small>
  <div class="buttons">${submit('선택 저장')}${old?b('forget','기록 삭제','flat danger',id):''}</div></form>`);
 }
-function saved(x){
- const pos=x.up.join(', '),neg=x.down.join(', ');
- const msg=[pos?`‘${pos}’에 해당하면 더 높게`:'',neg?`‘${neg}’에 해당하면 더 낮게`:''].filter(Boolean).join(', ');
- popup('선택을 저장했어요',`<div class="eyebrow">${icon('check')}${domains[d]} · ${actions[x.action]}</div><h2>${e(x.title)}</h2><p>${msg?`다음 ${domains[d]} 추천에서 ${e(msg)} 평가해요.`:'이 결정은 이력에 남고 선호도 계산에서는 빠져요.'}</p>
- <div class="buttons">${b('page','추천 다시 보기','primary','home')}${page==='write'?b('close','작업 이어가기'):b('page','선택 이력 보기','','history')}</div>`);
+
+function saved(x,prior){
+ const pre=aggregate(d,prior,true),post=aggregate(d,log,true);
+ const old=prior.find(r=>r.kind==='choice'&&r.domain===d&&r.ref===x.ref);
+ const active=!!(x.up.length||x.down.length||x.focus||x.rating);
+ const delta=[...new Set([...x.up,...x.down,...old?.up||[],...old?.down||[]])].map(t=>{
+  const show=(a,k)=>a.factors.find(f=>f.factor===t)?.[k]||0;
+  return row(`<span>${e(t)}</span>`,`<small>선호 ${show(pre,'prefer')} → ${show(post,'prefer')} · 기피 ${show(pre,'avoid')} → ${show(post,'avoid')}</small>`);
+ }).join('');
+ const after=rank();
+ // Compare the same remaining pool on both sides, keeping the chosen item out.
+ const base=prior.filter(r=>r.kind!=='choice'||r.ref!==x.ref||r.domain!==d);
+ const before=old?rank(d,prior):rank(d,[...base,{...x,up:[],down:[],focus:'',rating:0}]);
+ const place=(result,p)=>result.ties.includes(p)?1:result.ranked.indexOf(p)+1;
+ const changes=after.ranked.map(p=>({p,from:place(before,before.ranked.find(z=>z.ref===p.ref)),to:place(after,p)})).filter(v=>v.from&&v.from!==v.to);
+ const showRanks=changes.length?changes.map(v=>row(e(v.p.title),`<strong>${v.from}위 → ${v.to}위</strong>`)).join(''):after.ranked.length?'남은 후보의 순서는 그대로예요.':'다음에 이 분야의 후보를 추가하면 비교할 수 있어요.';
+ const message=active?'이 기준을 다음 '+domains[d]+' 추천에 반영했어요.':old?'이 기록의 선호 기준을 비웠어요.':'결정만 저장했어요. 이유를 추가하면 다음 추천에 반영해요.';
+ popup('선택을 저장했어요',`<div class="eyebrow">${icon('check')}${domains[d]} · ${actions[x.action]}</div><h2>${e(x.title)}</h2>
+ <p>${message}</p><div class="changes">${delta}${x.focus?row('중요한 수치',e(x.focus)):''}${x.rating?row('사용 후 평가',x.rating>0?'만족':'아쉬움'):''}</div>
+ <h3>남은 후보 순위 변화</h3><div class="changes">${showRanks}</div>
+ ${after.best?`<p>다음 후보 · <strong>${e(after.best.title)}</strong><br>${e(rankWhy(after.best,after.ranked)[0])}</p>`:''}
+ <div class="buttons">${b('page','추천 다시 보기','primary','home')}${active?'':b('record','이유 추가','',x.ref)}${page==='write'?b('close','작업 이어가기'):b('page','선택 이력 보기','','history')}</div>`);
+}
+function dotDialog(){
+ const s=rank();
+ const items=[...s.ranked,...s.done];
+ const requestMode=items.length?'compare':'find';
+ popup('닷에게 물어보기',`<p>요청문을 확인하고 복사한 뒤 닷에 직접 붙여 넣으세요. 자동 전송되지 않아요.</p>
+ <div class="tags">${[['compare','현재 후보 비교'],['find','새 후보 찾기']].map(([value,label])=>`<label class="checkTag"><input type="radio" name="request" value="${value}" ${requestMode===value?'checked':''}>${label}</label>`).join('')}</div>
+ <div id="shareList">${items.map(x=>`<label class="task"><input type="checkbox" name="share" value="${e(x.ref)}" ${x.example&&!x.chosen?'checked':''}><span>${e(x.title)}</span><small>${x.example?'예시':'직접 입력'}</small></label>`).join('')}</div>
+ <label class="task"><input type="checkbox" id="shareFactors" checked>기본 선호 집계와 우선 기준 포함</label>
+ <small>선택한 후보의 이름·수치와 마감일을 포함해요. 메모, 직접 쓴 기준, 출처는 제외해요.</small>
+ <pre id="guide"></pre>${b('copyGuide','요청문 복사','primary')}`);
+ updateDot();
+}
+function updateDot(){
+ const all=rank().ordered,mode=$('input[name=request]:checked').value;
+ $('#shareList').hidden=mode==='find';
+ const selected=mode==='find'?[]:[...modal.querySelectorAll('[name=share]:checked')].map(el=>all.find(p=>p.ref===el.value)).filter(Boolean);
+ const include=$('#shareFactors').checked,disabled=mode==='compare'&&!selected.length;
+ $('#guide').textContent=disabled?'비교할 후보를 선택해 주세요.':dotPrompt(d,selected,log,include,mode,include?priorities[d]:'');
+ $('[data-act=copyGuide]').disabled=disabled;$('#error').textContent='';
+}
+function compare(){
+ const opp=d==='opportunity',opts={...c,goal:game.goal};
+ const candidates=rank().ranked;
+ const list=opp?items().filter(p=>!inDomain('choice').some(x=>x.ref===p.ref)):candidates;
+ const s=bestOrder(d,list,opts,log,'',priorities[d]);
+ const costKey=d==='shopping'&&!s.ranked.some(x=>x.purchaseOnly)?3:1;
+ const base=opp?s.ranked.slice().sort((a,b)=>a.date.localeCompare(b.date))[0]:byMetric(s.ranked.filter(x=>metric(x,costKey)!=null),costKey)[0];
+ const pick=s.all.find(x=>x.ref===answer?.ref);
+ const box=(label,item,reason)=>`<div class="box"><small>${label}</small><h3>${e(item?.title||'보류')}</h3><p>${e(reason)}</p></div>`;
+ const value=pick?brief(pick):'선택하지 않았어요.';
+ return `<section class="panel"><div class="eyebrow">${icon('compare')} ${domains[d]} · 선택 실험</div><h2 class="gamehead">지금 하나만 고른다면?</h2><p>현재 후보에서 하나를 골라 트윈의 판단과 비교해 보세요. 연습 결과는 저장하지 않아요.</p>
+ ${opp?`<div><label>목표<select id="gg">${opt(goals,game.goal)}</select></label></div>`:''}
+ <div class="three">${s.all.map(p=>`<button data-act="pick" data-id="${p.ref}" aria-pressed="${pick?.ref===p.ref}">${icon(areaIcons[d])}<b>${e(p.title)}</b><small>${e(brief(p))}</small>${!p.usable?'<span class="warn">'+e(p.reason)+'</span>':''}</button>`).join('')}</div>
+ ${!s.all.length?'<p>먼저 새 후보를 추가하세요.</p>':answer?`<div class="three">${box('나',pick,value)}${box(opp?'마감 우선':d==='shopping'&&costKey===1?'구매가 우선':'비용 우선',base,base?brief(base)+(costKey===3?' · 1년 '+fmtAmount(annual(base),'원'):''):'비교할 후보가 없어요.')}${box('트윈 기준',s.best,s.best?rankWhy(s.best,s.ranked).join(' '):s.ties.length?'동점이에요.':'조건을 확인하세요.')}</div>${b('retry','다시 선택')}`:b('pick','모두 보류','','none')}
+ ${b('page','추천으로 돌아가기','flat mint','home')} </section>`;
 }
 
 
 function newDraft(p){
  if(!p.usable)return `${p.title} · 확인 메모\n\n${p.reason}\n\n다음 단계\n${p.ask}`;
  if(p.ref==='dot'){
- const flip=c.minutes==null?'초안을 다듬고 확인하는 데 약 20분을 잡았어요.':c.screen?c.minutes>=60?'20분으로 줄이면 캡처는 빼고 글부터 준비합니다.':'60분으로 늘리면 비교 화면을 두 장 더할 수 있어요.':'화면을 공개할 수 없다면 글만 남겨요.';
- return ['비슷한 선택을 할 때마다 AI에게 내 취향을 처음부터 설명한 적 있나요?','저는 닷과 함께 다음 선택을 돕는 Provy Twin을 만들었어요. 제가 고른 이유를 기록하면 다음에는 무엇을 먼저 검토할지 달라져요.',`이번에는 ‘${p.format}’ 구성을 추천받았어요. ${flip}`,'쇼핑에서 중요하게 본 AS 조건은 여행을 고를 땐 따라오지 않아요. 여행에서는 이동 시간이나 동행자의 취향을 따로 기록할 수 있거든요.','지금 읽고 계신 글의 초안도 이 화면에서 나왔어요. 여러분이라면 어떤 결정을 닷과 함께 내리고 싶으세요?'].join('\n\n');
+ const flip='준비에 약 '+timeText(p)+'이 걸릴 것으로 예상해요.';
+ return ['비슷한 선택을 할 때마다 AI에게 내 취향을 처음부터 설명한 적 있나요?','저는 닷과 함께 다음 선택을 돕는 Provy Twin을 만들었어요. 제가 고른 이유를 기록하면 다음에는 무엇을 먼저 검토할지 달라져요.',`이번에는 ‘${p.format}’ 구성을 골랐어요. ${flip}`,'쇼핑에서 중요하게 본 AS 조건은 여행을 고를 땐 따라오지 않아요. 여행에서는 이동 시간이나 동행자의 취향을 따로 기록할 수 있거든요.','지금 읽고 계신 글의 초안도 이 화면에서 나왔어요. 여러분이라면 어떤 결정을 닷과 함께 내리고 싶으세요?'].join('\n\n');
  }
  return [p.title+' · '+p.format,p.fact,p.tasks.map(([t,m],i)=>`${i+1}. ${t} (${fmtAmount(m,'분')})`).join('\n'),p.stage==='review'?p.why:`${p.project}에서 공개 가능한 결과와 검증 방법을 정리합니다.`,'확인할 사항\n'+p.ask,p.url].filter(Boolean).join('\n\n');
 }
-const fresh=p=>({key:JSON.stringify([c,p.status,p.format,p.title,p.fact]),body:newDraft(p),desc:p.format+' · 예상 '+timeText(p)});
+const fresh=(p,settings=c)=>({plan:structuredClone(p),settings:{...settings},completed:p.tasks.filter(([t])=>checks[p.ref+t]).map(([t])=>t),key:JSON.stringify([settings,p.status,p.format,p.title,p.fact,p.estimates,p.tasks,p.date]),body:newDraft(p),desc:p.format+' · 예상 '+timeText(p)});
 function desk(){
- const p=current(),id=p.ref,x=drafts[id]??={...fresh(p),history:[]};
+ const target=current(),id=target.ref,x=drafts[id]??={...fresh(target),history:[]};
+ const p=x.plan;
+ const formats=id==='dot'&&target.usable?Object.entries(media).map(([key,name])=>{
+  const candidate=plan(samples[0],{...c,medium:key});
+  return [key,name+' · 예상 '+timeText(candidate)];
+ }):null;
  return `<div class="grid"><section class="panel">${row(heading(p.status==='ready'?'준비한 초안':'검토 메모','write'),status(p))}
  <p>내용을 확인한 뒤 진행 여부를 남겨 주세요. 외부에는 게시되지 않아요.</p>${stats(p,true)}
  <label>작업할 기회<select id="studio">${opt(Object.fromEntries(items().map(x=>[x.ref,x.title])),id)}</select></label>
- ${fresh(p).key!==x.key?`<div class="note">이전 조건의 글을 보존했어요. ${b('rewrite','새 초안 비교','flat mint')}</div>`:''}
+ ${formats?`<label>만들 콘텐츠<select id="medium">${opt(Object.fromEntries(formats),x.settings.medium)}</select></label>`:''}
+ ${fresh(target).key!==x.key?`<div class="note">이전 글과 계획을 함께 보존했어요. 새 조건을 적용하려면 초안을 비교하세요. ${b('rewrite','새 초안 비교','flat mint')}</div>`:''}
  ${row('<b>본문</b>',`<div class="buttons">${x.history.length?b('versions','이전 버전','flat'):''}${b('rewrite','다시 작성','flat')}</div>`)}
  <textarea id="draft" aria-label="초안 편집" rows="8" maxlength="20000">${e(x.body)}</textarea>
  ${row('<small>규칙 기반 서식 · 이 탭에서만 유지</small>',`<small id="chars">${[...x.body].length}자</small>`)}
- <div class="buttons">${b('record',p.chosen?'결정 수정':'결정 기록','primary',id,'check')}${b('copy','본문 복사','','','copy')}${b('save','TXT 저장','flat','','save')}</div><p>직접 편집한 글은 탭을 닫기 전에 저장하세요.</p></section>
+ <div class="buttons">${b('record',target.chosen?'결정 수정':'결정 기록','primary',id,'check')}${b('copy','본문 복사','','','copy')}${b('save','TXT 저장','flat','','save')}</div><p>직접 편집한 글은 탭을 닫기 전에 저장하세요.</p></section>
  <aside><div id="schedule">${schedule(p)}</div><section class="panel">${row(heading('최종 확인'),b('details','근거 보기','flat mint',id))}<p>${e(p.ask)}</p><small>${e(basis(p))}</small></section></aside></div>`;
 }
-function compare(){
- const arr=samples.filter(x=>['dot','icst','nim'].includes(x.ref));
- const factors=inDomain('choice','opportunity').filter(x=>!arr.some(p=>p.ref===x.ref));
- const s=choose(arr,{...start,...game,screen:false},factors);
- const base=s.all.filter(x=>x.usable).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'))[0];
- const box=(t,k,p)=>`<div class="box"><small>${t}</small><h3>${e(k)}</h3><p>${e(p)}</p></div>`;
- return `<section class="panel"><div class="eyebrow">${icon('compare')} 선택 실험</div><h2 class="gamehead">지금 하나만 시작한다면?</h2><p>먼저 골라 보세요. 마감이 가까운 일과 내 목표에 맞는 일이 같은지 비교합니다.</p>
- <div class="pair"><label>준비 시간 제한 (선택)<select id="gt">${opt({0:'제한 없음',20:'20분',60:'60분',90:'90분',150:'150분'},String(game.minutes||0))}</select></label><label>목표<select id="gg">${opt({smart:goals.smart,finish:goals.finish,dev:goals.dev,resource:goals.resource},game.goal)}</select></label></div>
- <div class="three">${s.all.map(p=>`<button data-act="pick" data-id="${p.ref}" aria-pressed="${answer?.ref===p.ref}">${tile(p)}<b>${p.title}</b><small>${p.format} · ${when(p,start.day)}</small><small>${e(brief(p))}</small></button>`).join('')}</div>
- ${answer?`<div class="three">${box('나',answer.title,answer.note)}${box('마감 우선',base?.title||'보류','시간 안에 할 수 있고 마감이 가까운 일부터 검토합니다.')}${box('트윈 기준',s.best?.title||'보류',s.best?.matches?.length?s.best.matches.map(x=>x.factor+' · 선호 '+x.prefer+' / 기피 '+x.avoid).join(' · '):s.best?.why||'현재 조건에서는 보류합니다.')}</div>${b('retry','다시 선택')}`:b('pick','모두 보류','','none')}
- <p>가상 예시 · 준비 시간만 비교합니다. 세 후보에 대한 기존 결정은 빼고, 다른 선택 ${factors.length}건의 기준만 참고해요. 연습 결과는 이력에 저장하지 않아요.</p></section>`;
-}
-
 
 function foot(){
  $('footer').innerHTML=`<small>${icon('lock')} ${state} · 초안은 직접 저장</small>${b('info','데이터 및 이용 안내','flat')}`;
@@ -352,18 +443,71 @@ function render(){
 }
 
 
-function go(k){
- modal.close();page=k;sortIndex=-1;if(k==='write'||k==='compare')d='opportunity';
- render();main.focus({preventScroll:true});scrollTo(0,0);
+
+// Store only navigation metadata in browser history. Inputs live in this document.
+const route=()=>({twin:3,d,page,sortIndex,rotated,studio});
+function remember(replace=false){
+ const state=route();
+ if(history.state?.twin===3&&JSON.stringify(history.state)===JSON.stringify(state))return;
+ if(history.state?.dialog)replace=true;
+ history[replace?'replaceState':'pushState'](state,'');
 }
+function go(k,order=-1){
+ modal.close();
+ const wasSame=k===page&&history.state?.dialog;
+ if(k==='write'&&d!=='opportunity')d='opportunity';
+ if(k==='compare'){answer=null;game={goal:c.goal}}
+ page=k;sortIndex=order;
+ if(k==='home')rotated='';
+ if(wasSame)finishPopup();else remember();render();main.focus({preventScroll:true});scrollTo(0,0);
+}
+addEventListener('popstate',ev=>{
+ modal.close();
+ const s=ev.state;
+ if(s?.twin!==3||!Object.hasOwn(domains,s.d)||!Object.hasOwn(pages,s.page))return;
+ d=s.d;page=s.page;sortIndex=s.sortIndex;rotated=s.rotated;studio=s.studio;
+ if(page==='write'&&!getPlan(studio)){page='library';remember(true)}
+ answer=null;render();
+});
+// A dialog gets a temporary guard on the current view, including on first visit.
+function guardModal(){
+ if(history.state?.twin===3&&!history.state.dialog)history.pushState({...route(),dialog:true},'');
+}
+function finishPopup(){
+ if(history.state?.dialog&&history.state.page===page&&history.state.d===d){
+  closePopup();
+ }else{modal.close();remember(true)}
+}
+function closePopup(){
+ if(history.state?.dialog){modal.close();history.back()}else modal.close();
+}
+modal.addEventListener('cancel',ev=>{ev.preventDefault();closePopup()});
 function setC(n){
- modal.close();previous={c,pinned,plan:short(score().best),msg:n.minutes==null?'시간 제한 없음':'작업 시간 한도 '+fmtAmount(n.minutes,'분')};
- c=n;pinned=rotated='';if(page==='library')go('home');else render();
+ previous={c,pinned,plan:short(score().best),msg:'추천 조정'};
+ c=n;pinned=rotated='';if(page==='library')go('home');else {finishPopup();render()}
+}
+function previewDraft(p,settings){
+ const next=fresh(p,settings);
+ popup('초안 비교',`<div class="pair"><div><h3>현재 글</h3><pre>${e(drafts[p.ref].desc)}<br>${e(drafts[p.ref].body)}</pre></div><div><h3>새 초안</h3><pre>${e(next.desc)}<br>${e(next.body)}</pre></div></div><div class="buttons">${b('close','현재 글 유지')}${b('replace','새 초안 사용','primary',settings.medium)}</div>`,true);
 }
 function revise(version){
- const p=current(),a=drafts[p.ref];a.history.push({key:a.key,body:a.body,desc:a.desc});
- Object.assign(a,version);modal.close();render();
+ const p=current(),a=drafts[p.ref];
+ a.history.push({key:a.key,body:a.body,desc:a.desc,plan:a.plan,settings:a.settings,completed:a.completed});
+ Object.assign(a,version);finishPopup();render();
 }
+function versionText(dr){
+ const x=dr.plan;
+ return [x.title+' · '+dr.desc,dr.body,dr.settings.day+' · '+brief(x),x.usable&&x.cost!=null?x.tasks.map(([t,m])=>(dr.completed.includes(t)?'[완료] ':'[ ] ')+t+' · '+fmtAmount(m,'분')).join('\n'):x.cost==null?'예상 시간 미확인':x.reason,x.ask,x.url||x.source].join('\n\n');
+}
+function restoreDraft(index){
+ const id=current().ref,dr=drafts[id],version=dr.history.splice(index,1)[0];
+ if(!version)return;
+ c={...version.settings};
+ for(const [t] of version.plan.tasks)checks[id+t]=version.completed.includes(t);
+ revise(version);
+}
+
+
 async function copyText(t){
  try{await navigator.clipboard.writeText(t);if(modal.open)$('#error').textContent='복사 완료';else notice('복사했어요.')}
  catch{if($('#guide'))window.getSelection().selectAllChildren($('#guide'));else if($('#draft'))$('#draft').select();err('직접 선택해서 복사하세요.')}
@@ -373,15 +517,15 @@ document.addEventListener('click',async ev=>{
  const {act,id}=el.dataset;activeNav=true;
  switch(act){
  case 'page':if(id==='write'&&page!=='write')studio=score().best?.ref||studio;go(id);break;
- case 'domain':d=id;previous=null;rotated='';sortIndex=-1;render();if(page==='home')scrollTo(0,0);break;
+ case 'domain':d=id;previous=null;rotated='';sortIndex=-1;remember();render();if(page==='home')scrollTo(0,0);break;
  case 'another':nextItem(id);break;
- case 'sort':sortIndex=Number(id);render();break;
+ case 'sort':sortIndex=Number(id);remember(true);render();break;
  case 'optionDetails':optionDetails(id);break;
 
- case 'annual':go('library');sortIndex=3;render();break;
+ case 'annual':go('library',3);break;
  case 'showOptions':$('#options')?.scrollIntoView({block:'start'});$('#options')?.focus({preventScroll:true});break;
  case 'resetDemo':location.reload();break;
- case 'close':modal.close();break;
+ case 'close':closePopup();break;
 
  case 'settings':prefs();break;
  case 'defaults':setC(automatic(todayKST()));break;
@@ -409,33 +553,29 @@ document.addEventListener('click',async ev=>{
  case 'copy':await copyText($('#draft').value);break;
  case 'save':{
  const x=current(),dr=drafts[x.ref],a=document.createElement('a');
- const text=[x.title+' · '+dr.desc,dr.body,c.day+' · '+brief(x),x.usable?x.tasks.map(([t,m])=>(checks[x.ref+t]?'[완료] ':'[ ] ')+t+' · '+fmtAmount(m,'분')).join('\n'):x.reason,x.ask,x.url||x.source].join('\n\n');
- a.download='ProvyTwin_'+c.day+'.txt';a.href=URL.createObjectURL(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}));document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);break;
+ const text=versionText(dr);
+ a.download='ProvyTwin_'+dr.settings.day+'.txt';a.href=URL.createObjectURL(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}));document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);break;
  }
- case 'rewrite':{
- const p=current();popup('초안 비교',`<div class="pair"><div><h3>현재 글</h3><pre>${e(drafts[p.ref].body)}</pre></div><div><h3>새 초안</h3><pre>${e(newDraft(p))}</pre></div></div><div class="buttons">${b('close','현재 글 유지')}${b('replace','새 초안 사용','primary')}</div>`,true);break;
- }
- case 'replace':revise(fresh(current()));break;
- case 'versions':popup('이전 버전',drafts[current().ref].history.map((x,i)=>`<details><summary>${e(x.desc)} · ${i+1}번째 버전</summary><pre>${e(x.body)}</pre>${b('restore','이 글로 복원','',i)}</details>`).join(''));break;
- case 'restore':revise(drafts[current().ref].history.splice(+id,1)[0]);break;
- case 'pick':answer={ref:id,title:getPlan(id)?.title||'보류',note:(game.minutes?fmtAmount(game.minutes,'분')+' 이내':'시간 제한 없음')+' · '+goals[game.goal]};render();break;
+ case 'rewrite':previewDraft(current(),c);break;
+ case 'replace':c={...c,medium:id};revise(fresh(current()));break;
+ case 'versions':popup('이전 버전',drafts[current().ref].history.map((x,i)=>`<details><summary>${e(x.desc)} · ${i+1}번째 버전</summary><pre>${e(x.body)}</pre>${b('restore','글과 계획 복원','',i)}</details>`).join(''));break;
+ case 'restore':restoreDraft(+id);break;
+ case 'pick':answer={ref:id};render();break;
  case 'retry':answer=null;render();break;
- case 'helpDot':{
-   const f=aggregate(d,log).factors.map(x=>x.factor+' (선호 '+x.prefer+'회, 기피 '+x.avoid+'회)').join(', ');
-   const prompt=domains[d]+' 분야의 후보 세 가지를 비교해 줘. '+(f?'내가 남긴 기준은 '+f+'야. ':'')+labels[d].join(', ')+' 항목을 각각 알려 주고, 결정에 중요한 차이와 단점도 설명해 줘. 확인되지 않은 값은 미확인으로 표시해 줘.';
-   popup('닷에게 물어보기',`<p>기본 선택 기준의 집계만 담았어요. 아래 내용을 확인한 뒤 복사해서 닷에게 붙여 넣으세요.</p><pre id="guide">${e(prompt)}</pre>${b('copyGuide','요청문 복사','primary')}`);break;
- }
+ case 'helpDot':dotDialog();break;
  case 'copyGuide':await copyText($('#guide').innerText);break;
- case 'info':popup('Provy Twin 체험판',`<h3>1. 시간과 비용 비교</h3><p>분야를 고른 뒤 후보를 열어 예상값을 비교하세요. 모든 기본 후보와 금액은 가상 예시예요. 직접 후보를 추가하면 해당 분야에서 입력한 후보끼리 비교할 수 있어요.</p><h3>2. 내 기준 남기기</h3><p>선택할 때 선호하거나 피하고 싶은 요소를 표시하세요. 같은 분야에서 일치하는 선호 횟수에서 기피 횟수를 뺀 합계로 추천해요. 메모는 점수에서 제외해요.</p><h3>3. 닷에게 물어보기</h3><p>요청문을 만들어 직접 전달할 수 있어요. 이 체험판은 개인 계정과 연결되지 않으며 입력한 내용은 현재 화면을 새로고침하면 사라져요. 개인정보는 입력하지 마세요.</p><div class="buttons">${b('helpDot','요청문 만들기','primary')}${b('resetDemo','기록 지우고 다시 시작','flat danger')}</div>`);break;
+ case 'info':popup('Provy Twin 체험판',`<h3>1. 추천을 확인하세요</h3><p>기본 후보는 모두 가상 예시예요. 직접 추가하면 해당 분야의 예시 대신 내 후보를 비교해요. 기회·지원에서는 예시도 함께 표시해요.</p><h3>2. 결정하고 바뀐 순위를 보세요</h3><p>시간·비용과 분야별 특징을 함께 봐요. 선호·기피와 중요한 수치를 남기면 같은 분야의 다음 추천에 반영해요. 최근 기록에 더 큰 비중을 주며, 선택 이력에서 만족도를 추가하거나 기록을 고칠 수 있어요.</p><h3>3. 닷에게 물어보세요</h3><p>이 체험판은 개인 계정과 연결되지 않아요. 요청문을 복사해서 직접 전달하세요. 입력은 현재 페이지에서만 유지돼요. 새로고침하거나 페이지를 떠나면 지워져요. 개인정보는 입력하지 마세요.</p><div class="buttons">${b('helpDot','요청문 만들기','primary')}${b('resetDemo','기록 지우고 다시 시작','flat danger')}</div>`);break;
+
  }
 });
 document.addEventListener('submit',async ev=>{
  ev.preventDefault();const f=ev.target,fd=new FormData(f),v=Object.fromEntries(fd);
- if(f.id==='prefs')return setC({minutes:v.minutes?+v.minutes:null,day:v.day,goal:v.goal,screen:!!v.screen,film:!!v.film,noLive:!!v.noLive,story:!!v.story});
+ if(f.id==='prefs')return setC({medium:c.medium,day:v.day,goal:v.goal,noLive:!!v.noLive,story:!!v.story});
  if($('#customFactor')?.value.trim()){err('입력한 요소를 먼저 추가하거나 지워 주세요.');$('#customFactor').focus();return}
  const x={domain:d,ref:f.dataset.ref,title:v.title.trim(),kind:f.id,op:'save'};
  if(!x.title)return err('제목을 입력하세요.');
  if(f.id==='option'){
+  x.extra=v.extra.trim()?(extraFields[d][1]?Number(v.extra):v.extra.trim()):null;
   x.estimates=[0,1,2].map(i=>v['metric'+i]?Number(v['metric'+i]):null);
   x.tags=clean(d,fd.getAll('tag'),true);
   if(d==='opportunity'){
@@ -443,11 +583,13 @@ document.addEventListener('submit',async ev=>{
    Object.assign(x,{source:v.source.trim()||'직접 입력',project:v.project.trim()||'개인',date:v.date,cost:x.estimates[0],goal:v.goal,stage:v.stage,track:v.track.trim(),edition:v.edition.trim(),url:v.url.trim(),fact:v.fact.trim()});
    if(x.stage==='ok'&&!x.date)return err('자격과 기한을 확인했다면 마감일을 입력해 주세요.');
    if(items().some(a=>a.ref!==x.ref&&sameItem(x,a)))return err('같은 기관·주소·트랙·회차가 이미 있습니다.');
-  }else if(!x.tags.length&&x.estimates.every(n=>n==null))return err('예상 시간, 비용, 특징 중 하나를 입력해 주세요.');
+  }else if(x.extra===null&&!x.tags.length&&x.estimates.every(n=>n==null))return err('예상 시간, 비용, 특징 중 하나를 입력해 주세요.');
   filter='all';search='';
  }else{
   const get=side=>[...f.querySelectorAll('.'+side+'[aria-pressed=true]')].map(n=>n.dataset.id);
-  Object.assign(x,{up:get('up'),down:get('down'),action:v.action,reason:v.reason.trim(),context:inDomain('choice').find(r=>r.ref===x.ref)?.context||(d==='opportunity'?(getPlan(x.ref)?brief(getPlan(x.ref)):goals[c.goal]):(domainOptions().find(p=>p.ref===x.ref)?.example?'비교 예시 · ':'')+domains[d]+' 선택')});
+  const target=rank().all.find(p=>p.ref===x.ref);
+  const last=inDomain('choice').find(r=>r.ref===x.ref);
+  Object.assign(x,{focus:v.focus||'',features:target?.tags||last?.features||[],rating:v.action==='go'?Number(v.rating||0):0,up:get('up'),down:get('down'),action:v.action,reason:v.reason.trim(),context:inDomain('choice').find(r=>r.ref===x.ref)?.context||(d==='opportunity'?(getPlan(x.ref)?brief(getPlan(x.ref)):goals[c.goal]):(domainOptions().find(p=>p.ref===x.ref)?.example?'비교 예시 · ':'')+domains[d]+' 선택')});
 
  }
  await sync(x);
@@ -460,13 +602,21 @@ document.addEventListener('input',ev=>{
 });
 document.addEventListener('change',ev=>{
  const a=ev.target;
+ if(a.name==='action'&&$('.rating'))$('.rating').hidden=a.value!=='go';
+ if(a.matches('[name=request],[name=share],#shareFactors'))return updateDot();
+ if(a.id==='priority'){priorities[d]=a.value;rotated='';sortIndex=-1;remember(true);render();$('#priority')?.focus({preventScroll:true});return}
  if(a.id==='goal')setC({...c,goal:a.value});
- if(a.id==='studio'){studio=a.value;render()}
- if(a.id==='gt'||a.id==='gg'){game={goal:$('#gg').value,minutes:+$('#gt').value||null};answer=null;render()}
+ if(a.id==='medium'){
+  const settings={...c,medium:a.value};
+  a.value=drafts.dot.settings.medium;
+  previewDraft(rank('opportunity',log,settings).all.find(p=>p.ref==='dot'),settings);
+ }
+ if(a.id==='studio'){studio=a.value;remember(true);render()}
+ if(a.id==='gg'){game={goal:a.value};answer=null;render()}
  if(a.hasAttribute('data-task')){
-  const p=getPlan(a.dataset.ref),t=p.tasks[+a.dataset.task];
-  checks[p.ref+t[0]]=a.checked;$('#schedule').innerHTML=schedule(p);
+  const dr=drafts[a.dataset.ref],p=dr.plan,t=p.tasks[+a.dataset.task];
+  checks[p.ref+t[0]]=a.checked;dr.completed=p.tasks.filter(([name])=>checks[p.ref+name]).map(([name])=>name);$('#schedule').innerHTML=schedule(p);
  }
 });
-render();sync();
+remember(true);sync();
 

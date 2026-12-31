@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+
+const source=name=>readFileSync(new URL(name,import.meta.url),'utf8');
+const app=source('app.js');
+const noop=()=>{};
+const el={addEventListener:noop};
+const ui={structuredClone,URL,addEventListener:noop,document:{querySelector:()=>el,addEventListener:noop}};
+const api=runInNewContext(source('core.js')+'\n'+app.slice(0,app.lastIndexOf('remember(true);sync();'))+`
+ ({domains,seeds,annual,byMetric,bestOrder,plan,duration,dotPrompt,start,aggregate,fresh,versionText,
+   screens(key){d=key;return [home(),library(),compare()]},
+   checked(){checks['dot소재 선정']=true;return schedule(current())}})`,ui);
+const {domains,seeds,annual,byMetric,bestOrder,plan,duration,dotPrompt,start,aggregate,fresh,versionText}=api;
+const opp=seeds('opportunity'),shop=seeds('shopping');
+const choose=(x={})=>({kind:'choice',ref:shop[0].ref,domain:'shopping',up:[],down:[],action:'go',...x});
+const shopping=(hist=[],items=shop)=>bestOrder('shopping',items,start,hist);
+for(const key of Object.keys(domains))test(key+' · 세 화면의 일관성 및 시간 입력 제거',()=>{
+ const items=seeds(key),a=bestOrder(key,items,start,[]);
+ assert.equal(a.ranked.length,3);
+ assert.equal(a.ranked[0].ref,bestOrder(key,[...items].reverse(),start,[]).ranked[0].ref);
+ for(const x of a.ranked)assert.equal(x.parts.reduce((s,t)=>s+t[1],0),100);
+ for(const html of api.screens(key)){
+  assert.ok(html.includes(a.ranked[0].title));
+  assert.doesNotMatch(html,/시간 제한|한도|분 초과|name="minutes"|undefined|NaN/);
+ }
+});
+test('구매가와 연간 지출, 월 유지비 미확인',()=>{
+ assert.deepEqual(Array.from(byMetric(shop,3),annual),[59000,107800,129000]);
+ const pair=[75000,51000].map((price,i)=>({...shop[i],estimates:[2,price,null],tags:[],extra:null}));
+ assert.equal(annual(pair[0]),null);
+ assert.equal(shopping([],pair).best.ref,pair[1].ref);
+ assert.equal(annual({...pair[1],estimates:[2,51000,0]}),51000);
+ assert.equal(shopping([],pair.map(p=>({...p,estimates:[2,51000,null]}))).ties.length,2);
+});
+test('선택과 보류를 분리하고 중요 수치 반영',()=>{
+ for(const action of ['skip','wait','go']){
+  const r=shopping([choose({action})]);
+  assert.equal(r.ranked.length,2);
+  assert.equal((action==='go'?r.done:r.held)[0].ref,shop[0].ref);
+ }
+ assert.equal(shopping([choose()]).best.ref,shop[1].ref);
+ assert.equal(shopping([choose({focus:'1년 지출'})]).best.ref,shop[2].ref);
+ assert.equal(shopping([choose({domain:'travel',up:['해외 직구']})]).ranked.length,3);
+});
+test('최근 선택과 사용 후 평가',()=>{
+ const recent=choose({ref:'a',up:['국내 AS']}),older=choose({ref:'b',down:['국내 AS']});
+ const signal=rows=>shopping(rows).ranked.find(p=>p.ref===shop[0].ref).preference;
+ assert.ok(signal([recent,older])>0&&signal([older,recent])<0);
+ assert.ok(signal([choose({ref:'a',features:['국내 AS'],rating:-1})])<0);
+ assert.equal(aggregate('travel',[recent]).count,0);
+});
+test('닷에게 선택한 후보와 허용된 집계만 전달',()=>{
+ const log=[choose({up:['국내 AS','개별 기준'],focus:'구매가',reason:'개인 메모'})];
+ const text=dotPrompt('shopping',shop.slice(0,2),log,true,'compare','');
+ assert.match(text,/후보 2개/);assert.match(text,/구매가 낮은 순 중시 1회/);
+ assert.match(text,/59,000원/);assert.doesNotMatch(text,/개별 기준|개인 메모|해외 구독형/);
+ assert.doesNotMatch(dotPrompt('shopping',[],log,false,'find','구매가'),/국내 AS|우선 기준|국내 기본형/);
+});
+test('준비와 참여 시간 합산, 미확인, 목표와 정렬',()=>{
+ const priority=(key,goal='smart')=>bestOrder('opportunity',opp,{...start,goal},[],'',key);
+ assert.equal(priority('','resource').best.ref,'nim');
+ assert.equal(priority('준비 시간').ranked[1].ref,'nim');
+ assert.equal(priority('총 소요 시간').ranked[1].ref,'icst');
+ assert.equal(duration(opp[1]),'총 예상 2시간 15분');
+ assert.match(duration({...opp[0],estimates:[20,0,null]}),/미확인/);
+ assert.doesNotMatch(app,/시간 제한|한도|name="minutes"|c\.minutes/);
+});
+test('결과물별 초안과 TXT 버전 보존',()=>{
+ const drafts=['article','images','video'].map(m=>{
+  const s={...start,medium:m};return fresh(plan(opp[0],s),s);
+ });
+ assert.deepEqual(drafts.map(d=>d.plan.cost),[20,60,150]);
+ const old=drafts[0];old.body='편집한 글';old.completed=['소재 선정'];
+ const txt=versionText(old);
+ assert.match(txt,/예상 20분/);assert.match(txt,/편집한 글/);assert.match(txt,/\[완료\] 소재 선정/);
+ assert.doesNotMatch(txt,/1시간|캡처|영상 편집/);
+ assert.match(versionText(drafts[2]),/2시간 30분/);
+ const html=api.checked();assert.match(html,/checked/);assert.match(html,/15분/);
+});
