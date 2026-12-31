@@ -9,7 +9,7 @@ const noop=()=>{};
 const el={addEventListener:noop};
 const ui={structuredClone,URL,addEventListener:noop,document:{querySelector:()=>el,addEventListener:noop}};
 const api=runInNewContext(source('core.js')+'\n'+app.slice(0,app.lastIndexOf('remember(true);sync();'))+`
- ({swipeStep,stepIndex,difference,domains,seeds,annual,byMetric,bestOrder,plan,duration,dotPrompt,start,aggregate,fresh,versionText,
+ ({discover,swipeStep,stepIndex,difference,domains,seeds,annual,byMetric,bestOrder,plan,duration,dotPrompt,start,aggregate,fresh,versionText,
    show(key,items,index=0){
     d=key;rotated=items[index]?.ref||'';
     const s=bestOrder(d,items,start,[]);
@@ -124,4 +124,36 @@ test('첫 후보와 비교하는 시간 및 금액 차이',()=>{
  assert.match(api.difference(opp[1],opp[0]),/총 소요 \+1시간 55분/);
  assert.equal(api.difference(shop[1],null),'');
  assert.equal(api.difference({...shop[1],estimates:[null,null,null]},shop[0]),'');
+});
+
+const scoutRun=(who='dev',settings={},skips=[],rows=[])=>api.discover(who,{context:'',type:'all',goal:'fit',history:false,...settings},skips,rows);
+test('동일 후보에서 가상 프로필별 첫 추천이 다르고 공개 의무는 상금보다 우선한다',()=>{
+ for(const [who,key] of Object.entries({dev:'dot27',student:'idea',founder:'pilot',creator:'video'})){
+  assert.equal(scoutRun(who).ranked[0].key,key);
+  const cash=scoutRun(who,{goal:'cash'});
+  assert.ok(cash.excluded.find(x=>x.key==='code').blocks.some(s=>s.includes('소스 공개')));
+  assert.ok(cash.ranked.every(x=>x.mins<=cash.limit&&x.key!=='code'&&x.draft));
+ }
+});
+test('재발굴은 같은 후보를 빼도 거절 이유에 따라 다음 순위가 바뀐다',()=>{
+ const retry=why=>scoutRun('dev',{},[{key:'dot27',why}]).ranked;
+ assert.equal(retry('quick')[0].key,'note');
+ assert.equal(retry('money')[0].key,'test');
+ assert.ok(retry('money').every(x=>x.key!=='dot27'));
+ assert.equal(scoutRun().ranked[0].key,'dot27');
+});
+test('시간·유형과 결과 없음 처리',()=>{
+ assert.equal(scoutRun('dev',{context:'오늘 10분 가능'}).ranked.length,0);
+ assert.equal(scoutRun('student',{context:'1시간 가능'}).limit,60);
+ assert.equal(scoutRun('dev',{context:'4시간 가능'}).limit,60);
+ assert.ok(scoutRun('student',{type:'gov'}).ranked.every(x=>x.types.includes('gov')));
+});
+test('기본 기준 집계는 선택한 경우만 적용하고 메모와 사용자 기준은 공유하지 않는다',()=>{
+ const rows=[{domain:'opportunity',kind:'choice',up:['제품 검증','비밀기준'],down:[],memo:'숨긴메모'}];
+ const pos=history=>scoutRun('dev',{history},[],rows).ranked.findIndex(x=>x.key==='test');
+ assert.ok(pos(true)<pos(false));
+ const prompt=include=>api.dotPrompt('opportunity',[],rows,include,'find','');
+ assert.doesNotMatch(prompt(false),/제품 검증|비밀기준|숨긴메모/);
+ assert.match(prompt(true),/제품 검증/);
+ assert.doesNotMatch(prompt(true),/비밀기준|숨긴메모/);
 });
