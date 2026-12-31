@@ -9,7 +9,12 @@ const noop=()=>{};
 const el={addEventListener:noop};
 const ui={structuredClone,URL,addEventListener:noop,document:{querySelector:()=>el,addEventListener:noop}};
 const api=runInNewContext(source('core.js')+'\n'+app.slice(0,app.lastIndexOf('remember(true);sync();'))+`
- ({domains,seeds,annual,byMetric,bestOrder,plan,duration,dotPrompt,start,aggregate,fresh,versionText,
+ ({swipeStep,stepIndex,difference,domains,seeds,annual,byMetric,bestOrder,plan,duration,dotPrompt,start,aggregate,fresh,versionText,
+   show(key,items,index=0){
+    d=key;rotated=items[index]?.ref||'';
+    const s=bestOrder(d,items,start,[]);
+    return fields(s)+spotlight(s);
+   },
    screens(key){d=key;return [home(),library(),compare()]},
    checked(){checks['dot소재 선정']=true;return schedule(current())}})`,ui);
 const {domains,seeds,annual,byMetric,bestOrder,plan,duration,dotPrompt,start,aggregate,fresh,versionText}=api;
@@ -78,4 +83,45 @@ test('결과물별 초안과 TXT 버전 보존',()=>{
  assert.doesNotMatch(txt,/1시간|캡처|영상 편집/);
  assert.match(versionText(drafts[2]),/2시간 30분/);
  const html=api.checked();assert.match(html,/checked/);assert.match(html,/15분/);
+});
+
+test('분야 → 후보 바 → 상세 카드 순서 및 전체 분야별 선택',()=>{
+ for(const k of Object.keys(domains)){
+  const html=api.screens(k)[0];
+  assert.ok(html.indexOf('class="areas"')<html.indexOf('class="candidateList"'));
+  assert.ok(html.indexOf('class="candidateList"')<html.indexOf('id="candidateCard"'));
+  assert.doesNotMatch(html,/data-act="another"/);
+  const items=seeds(k);
+  items.forEach((p,i)=>{
+   const view=api.show(k,items,i);
+   assert.ok(view.includes('data-id="'+p.ref+'" aria-controls="candidateCard" aria-pressed="true"'));
+   assert.ok(view.includes('<h1>'+p.title+'</h1>'));
+   assert.ok(view.includes('data-act="record" data-id="'+p.ref+'"'));
+  });
+ }
+});
+test('좌우 순환과 수직 스크롤, 미세 이동 구분',()=>{
+ assert.equal(api.swipeStep(-110,12,390),1);
+ assert.equal(api.swipeStep(110,9,390),-1);
+ assert.equal(api.swipeStep(-125,180,390),0);
+ assert.equal(api.swipeStep(15,3,390),0);
+ assert.equal(api.stepIndex(0,-1,3),2);
+ assert.equal(api.stepIndex(2,1,3),0);
+ assert.equal(api.stepIndex(0,1,1),0);
+ assert.equal(api.stepIndex(0,1,0),-1);
+});
+test('추천이 0개, 1개 또는 4개 이상이어도 탐색 일치',()=>{
+ assert.doesNotMatch(api.show('shopping',[]),/candidateBar|nextCard/);
+ assert.doesNotMatch(api.show('shopping',shop.slice(0,1)),/nextCard|prevCard/);
+ const many=Array.from({length:9},(_,i)=>({...shop[0],ref:'id'+i,title:'제품 '+i}));
+ const view=api.show('shopping',many,8);
+ assert.equal(view.match(/class="candidateBar"/g).length,9);
+ assert.match(view,/<h1>제품 8<\/h1>/);
+ assert.match(view,/공동 1위/);
+});
+test('첫 후보와 비교하는 시간 및 금액 차이',()=>{
+ assert.match(api.difference(shop[1],shop[0]),/배송 −1일.*1년 지출 \+7만 원/);
+ assert.match(api.difference(opp[1],opp[0]),/총 소요 \+1시간 55분/);
+ assert.equal(api.difference(shop[1],null),'');
+ assert.equal(api.difference({...shop[1],estimates:[null,null,null]},shop[0]),'');
 });
