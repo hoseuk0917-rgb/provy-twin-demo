@@ -493,9 +493,8 @@ function contestCompare(goal='fit',origin='archive'){
 }
 
 let showIntro=true;
-const demoDownload=()=>`<a class="demoDownload" href="./DALM.mp4" download="DALM.mp4"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>27초 영상 다운로드<span>MP4 · 1.7 MB</span></a>`;
 function intro(){
- if(!showIntro)return `<div class="buttons startAgain">${b('tour','닷과 기회 찾기','primary','','spark')}${b('intro','체험 소개','flat')}${demoDownload()}</div>`;
+ if(!showIntro)return `<div class="buttons startAgain">${b('tour','닷과 기회 찾기','primary','','spark')}${b('intro','체험 소개','flat')}</div>`;
  return `<section class="showcase" aria-labelledby="introTitle">
  <div class="showText">
  <div class="eyebrow">${icon('spark')} 전국 닷생자랑　/　닮다 DALM</div>
@@ -503,7 +502,6 @@ function intro(){
  <p>내가 무엇을 골랐는지, 왜 골랐는지.<br>트윈이 그 이유를 다음 추천에 반영해요.</p>
  <div class="buttons">${b('tour','나만의 닷 체험하기','primary','','spark')}${b('browseAll','전체 기능 둘러보기','flat')}</div>
  <small>60초 모의 체험 · 실제 계정 연결 없이 공모전 고르기</small>
- ${demoDownload()}
  </div>
  <div class="showSteps">
  <div><strong>01</strong><span>닷의 탐색</span><small>공고와 혜택을 한곳에</small></div>

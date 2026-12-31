@@ -252,10 +252,10 @@ test('첫 추천 유지 시 이동 수치를 표시하지 않는다',()=>{
  assert.match(t.finish(),/1위 유지/);
  assert.doesNotMatch(t.finish(),/→ 1위/);
 });
-test('닮다 · 첫 화면에 같은 사이트의 MP4 저장 링크 제공',()=>{
+test('닮다 · 체험과 개발 기록을 유지하고 영상 다운로드 경로는 제거한다',()=>{
  const html=api.screens('shopping')[0];
  assert.match(html,/닮다 DALM/);
- assert.match(html,/href="\.\/DALM\.mp4" download="DALM\.mp4"/);
- assert.doesNotMatch(html+source('index.html'),/Provy Twin|<video|as="video"/i);
- assert.equal(readFileSync(new URL('./DALM.mp4',import.meta.url)).toString('ascii',4,8),'ftyp');
+ for(const action of ['tour','browseAll','making'])assert.ok(html.includes('data-act="'+action+'"'));
+ assert.doesNotMatch(html+source('index.html'),/Provy Twin|<video|as="video"|영상 다운로드|\.mp4/i);
+ assert.doesNotMatch(app+source('style.css'),/demoDownload|DALM\.mp4/i);
 });
