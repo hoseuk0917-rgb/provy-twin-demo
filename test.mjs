@@ -181,6 +181,7 @@ function makeTour(){
  popup=(title,html)=>{screen=html};
  ({switchTo:changeProfile, settings:()=>scout, journey, findNow,
    list(){results();return screen},
+   finish(){reflection();return screen},
    compare(goal){contestCompare(goal,'results');return screen}})
  `,{...ui});
 }
@@ -228,4 +229,26 @@ test('모든 적합 후보에 초안과 재발굴 경로를 제공하고 전체 
  t.journey().previous=t.findNow().ranked;
  t.journey().skips.push({key:'dot27',why:'money'});
  assert.match(t.list(),/앱 사용성 리포트<\/span><small>4위 → 1위/);
+});
+test('체험 마무리 · 실제 선택 전, 재추천, 후보 없음, 프로필 전환을 구분한다',()=>{
+ const t=makeTour();
+ assert.doesNotMatch(t.finish(),/더 알아갔어요|finalMetric/);
+ t.journey().previous=t.findNow().ranked;
+ t.journey().skips.push({key:'dot27',why:'money'});
+ const html=t.finish();
+ assert.match(html,/현금 상금/);
+ assert.match(html,/앱 사용성 리포트/);
+ assert.match(html,/4위<\/span> → 1위/);
+ assert.match(html,/실제 닷 계정은 바뀌지 않아요/);
+ t.settings().context='10분 가능';
+ assert.doesNotMatch(t.finish(),/finalPick|더 알아갔어요/);
+ t.switchTo('student');
+ assert.doesNotMatch(t.finish(),/현금 상금|더 알아갔어요/);
+});
+test('첫 추천 유지 시 이동 수치를 표시하지 않는다',()=>{
+ const t=makeTour();
+ t.journey().previous=t.findNow().ranked;
+ t.journey().skips.push({key:'note',why:'reuse'});
+ assert.match(t.finish(),/1위 유지/);
+ assert.doesNotMatch(t.finish(),/→ 1위/);
 });

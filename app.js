@@ -192,7 +192,7 @@ function difference(p,first){
 }
 function spotlight(s){
  const p=s.ranked[activeIndex(s)];
- const wrap=(body,cl='')=>`<section class="spot ${cl}"><div class="spotbody"><div class="eyebrow">${icon('spark')} 닷이 찾고, 트윈이 비교하고, 내가 결정합니다.</div>${body}</div></section>`;
+ const wrap=(body,cl='')=>`<section class="spot ${cl}"><div class="spotbody"><div class="eyebrow">${icon('spark')} 내가 선택할수록, 닷은 나를 닮아갑니다.</div>${body}</div></section>`;
  const ask=b('helpDot','닷에게 물어보기','flat','','spark');
  if(!s.ranked.length){
   const last=s.done[0];
@@ -260,7 +260,7 @@ const personas={
  creator:['크리에이터','편집 영상',240,'기존 촬영본을 재편집해 채널에 소개할 수 있어요.']
 };
 const fieldOffers=[
- ['dot27','전국 닷생자랑','경험 공유','story','dev',40,0,'TOP 3 · Pro 100 한 달','닷과 해본 일 한 가지를 글이나 화면으로 공유','닷과 함께 만든 트윈에서 선택 이유를 바꾸면 다음 추천도 달라져요. 여러분은 닷과 어떤 결정을 해 보셨나요?'],
+ ['dot27','전국 닷생자랑','경험 공유','story','dev',40,0,'TOP 3 · Pro 100 한 달','닷과 해본 일 한 가지를 글이나 화면으로 공유','“내가 왜 골랐는지도 기억해 줄래?” 닷과 함께 Provy Twin을 만들었어요. 공모전 하나를 거절하고 이유를 고르면 다음 추천이 바뀌는 체험판입니다. 여러분의 닷은 얼마나 여러분을 닮았나요?'],
  ['idea','청년 정책 아이디어전','정책 기획','gov','student',210,150,'기관장상','정책 문제와 해결책을 한 장으로 정리','지원 정보를 놓치는 청년을 위해 마감 전에 자격과 준비물을 알려 주는 서비스를 제안합니다.'],
  ['pilot','지역 혁신 실증 지원','사업화','gov tech','founder',540,0,'실증 공간 · 기업 매칭','시제품 시연과 현장 검증 계획 제출','현장 실증 파트너와 함께 시제품 사용 전후의 업무 시간을 측정하고 개선점을 검증하겠습니다.'],
  ['video','우리 동네 30초','숏폼','story gov','creator',150,200,'공식 채널 상영','직접 촬영한 동네 영상 재편집','첫 3초에 익숙한 골목을 보여주고, 주민의 하루를 따라가며 동네의 숨은 매력을 소개합니다.'],
@@ -371,11 +371,35 @@ function results(){
  <div class="scoutSteps" aria-label="모의 발굴 과정">${steps.map(([name,t])=>`<div><b>${name}</b><span>${t}</span></div>`).join('')}</div>
  <small>${scoutTypes[scout.type]} · 2026.12.31 모의 발굴<br>닷생자랑 외 가상 공고 · 준비 시간 추정</small>
  ${last?`<div class="rerank"><b>${fieldOffers.find(x=>x.key===last.key).title} 제외</b> · ${feedback[last.why]} 우선
- ${j.previous?`<details><summary>순위 변화 · ${j.previous[0].title} → ${ranked[0]?.title||'맞는 후보 없음'}</summary>${rankChange(j.previous,ranked)}</details>`:''}</div>`:''}
+ ${j.previous?`<details><summary>순위 변화 · ${j.previous[0].title} → ${ranked[0]?.title||'맞는 후보 없음'}</summary>${rankChange(j.previous,ranked)}</details>`:''}
+ ${b('reflect','내 선택의 결과 보기','flat mint','','spark')}</div>`:''}
  ${excluded.length?`<details class="blocked"><summary>제외 사유 ${excluded.length}건 ${excluded.some(x=>x.key==='code')?'· 상금 1,000만 원 포함':''}</summary>${excluded.map(x=>`<p><b>${x.title}</b> · ${x.mins}분<br>${x.blocks.join(' / ')}</p>`).join('')}</details>`:''}
  ${cards.length?cards.slice(0,3).join('')+more:'<p class="note">조건을 만족하는 후보가 없어요. 발굴 대상과 가용 시간을 확인하세요.</p>'}
  <div class="buttons">${b('setupScout','발굴 설정','flat')}${b('liveCompare','실제 공고 비교','flat',scout.goal)}${b('tour','프로필 변경','flat')}${last?b('resetTour','이 프로필 초기화','flat'):''}</div>`,true);
 }
+function reflection(back=''){
+ const j=journey(),last=j.skips.at(-1),{ranked}=findNow(),lead=ranked[0];
+ const old=j.previous?.findIndex(x=>x.key===lead?.key)??-1;
+ const moved=old>0,topic=last?feedback[last.why]:'';
+ const skipped=last&&fieldOffers.find(x=>x.key===last.key);
+ const title=!last?'다음엔 무엇을 바꿔볼까요?':!lead?'조건에 맞는 기회가 없어요.':'닷이 당신을 조금 더 알아갔어요.';
+ const message=!last?'후보 하나를 제외하고 이유를 골라 보세요. 그 기준으로 나머지 후보를 다시 비교해요.':
+   '‘'+skipped.title+'’ 제외 · 새 기준은 ‘'+topic+'’입니다.';
+ const result=!last||!lead?'':`<div class="finalPick">
+  <span>${moved?'추천 순위 변화':old===0?'1위 유지':'현재 추천'}</span>
+  <strong>${lead.title}</strong>
+  <div class="finalMetric">${moved?'<span>'+ (old+1)+'위</span> → ':''}1위</div>
+  <small>${lead.mins}분 · ${prize(lead)} · ${lead.key==='dot27'?'실제 공지':'가상 공고'}</small>
+ </div>`;
+ popup('내 선택의 결과',`<div class="reflection">
+  <div class="eyebrow">${icon('spark')} Provy Twin · ${personas[persona][0]}</div>
+  <h3>${title}</h3><p>${message}</p>${result}
+  ${last&&lead?'<p class="question">당신의 닷은 얼마나 당신을 닮아 있을까요?</p>':''}
+  <small>선택 기록은 이 가상 프로필에만 남아요. 새로고침하면 사라지고 실제 닷 계정은 바뀌지 않아요.</small>
+  <div class="buttons">${b('returnTour','추천 다시 보기','primary')}${back?b('assign','초안으로 돌아가기','flat',back):b('tour','다른 프로필 체험','flat')}</div>
+ </div>`,true);
+}
+
 function rejectOffer(x){
  popup('다음엔 무엇을 우선할까요?',`<p>${x.title}을 제외하고 나머지 후보도 다시 정렬해요.</p>
  <div class="buttons">${Object.entries(feedback).map(([id,label])=>b('learn',label,'flat mint',x.key+':'+id)).join('')}</div>
@@ -389,7 +413,7 @@ function assignment(x){
  popup('닷의 작업 초안',`<div class="eyebrow">03 / 03　${x.title} · 모의 위임</div>
  <p>${personas[persona][0]} · ${x.why.join(' · ')}</p>
  <label>초안 직접 수정<textarea id="tourDraft" rows="5">${e(j['draft_'+x.key]??x.draft)}</textarea></label>
- <div class="buttons">${b('copyTour','초안 복사','primary')}${b('returnTour','후보 다시 보기','flat')}</div>
+ <div class="buttons">${b('reflect','내 선택의 결과 보기','primary',x.key)}${b('copyTour','초안 복사','flat mint')}${b('returnTour','후보 다시 보기','flat')}</div>
  <h3>준비 순서 · <span id="leftTime"></span></h3>
  ${tasks.map((task,i)=>`<label class="task"><input type="checkbox" data-progress="${i}" ${checks[i]?'checked':''}><span>${task}</span><small>${weights[i]}분</small></label>`).join('')}
  <small>예시 문구를 실제 경험에 맞게 수정하세요. 자동 게시·제출하지 않아요.</small>
@@ -474,15 +498,15 @@ function intro(){
  return `<section class="showcase" aria-labelledby="introTitle">
  <div class="showText">
  <div class="eyebrow">${icon('spark')} 전국 닷생자랑　/　Provy Twin</div>
- <h1 id="introTitle">닷이 찾은 기회,<br><em>나한테도 맞을까?</em></h1>
- <p>닷이 공모전을 찾고 트윈이 내 시간과 경험에 맞춰 순위를 매겨요. 하나를 거절해 보세요. 다음 추천이 달라집니다.</p>
- <div class="buttons">${b('tour','60초 체험 시작','primary','','spark')}${b('browseAll','전체 기능 둘러보기','flat')}</div>
- <small>가상 프로필로 체험해요. 로그인 없이 시작하세요.</small>
+ <h1 id="introTitle">내가 선택할수록,<br><em>닷은 나를 닮아갑니다.</em></h1>
+ <p>내가 무엇을 골랐는지, 왜 골랐는지.<br>트윈이 그 이유를 다음 추천에 반영해요.</p>
+ <div class="buttons">${b('tour','나만의 닷 체험하기','primary','','spark')}${b('browseAll','전체 기능 둘러보기','flat')}</div>
+ <small>60초 모의 체험 · 실제 계정 연결 없이 공모전 고르기</small>
  </div>
  <div class="showSteps">
  <div><strong>01</strong><span>닷의 탐색</span><small>공고와 혜택을 한곳에</small></div>
  <div><strong>02</strong><span>트윈의 비교</span><small>시간과 공개 조건 확인</small></div>
- <div><strong>03</strong><span>나의 결정</span><small>추천을 바꾸거나 초안 준비</small></div>
+ <div><strong>03</strong><span>나의 결정</span><small>선택 이유로 다음 추천 바꾸기</small></div>
  </div></section>
  <div class="making">${b('making','이 체험판도 닷과 만들었어요','flat mint','','code')}<small>개발 과정과 검증 기록 보기</small></div>`;
 }
@@ -490,7 +514,7 @@ function making(back=''){
  const repo='https://github.com/hoseuk0917-rgb/provy-twin-demo';
  const link=(sha,label)=>`<a href="${repo}/commit/${sha}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
  popup('닷과 함께 만든 과정',`<div class="eyebrow">Provy Twin · 개발 기록</div>
- <h3>“같은 공고를 봐도 왜 사람마다 선택이 다를까?”</h3>
+ <h3>“내가 왜 골랐는지도 기억해 줄래?”</h3>
  <p>이 질문에서 출발해 닷과 함께 추천 규칙을 설계하고, 브라우저에서 실행되는 체험판을 만들었어요.</p>
  <ol class="buildLog">
  <li>${link('59ec6a08793d21ef315b25d41b615502e375fa07','발굴 설정과 공고 비교')}<p>상금 전체 규모와 개인이 받는 혜택을 구분하고, 닷에게 보낼 요청문을 만들었어요.</p></li>
@@ -944,6 +968,7 @@ document.addEventListener('click',async ev=>{
  case 'switchResult':changeProfile(id);results();break;
  case 'persona':changeProfile(id);tour();break;
  case 'runTour':scout.connected=true;results();break;
+ case 'reflect':reflection(id);break;
  case 'returnTour':results();break;
  case 'resetTour':delete journeys[persona];changeProfile(persona);tour();break;
  case 'assign':case 'reject':{

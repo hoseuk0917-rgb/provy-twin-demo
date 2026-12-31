@@ -439,3 +439,28 @@ button:disabled{opacity:.5;cursor:default}
  .body .blocked{margin:9px 0}
  .showcase:before{height:245px;mask-image:linear-gradient(0deg,transparent,#000 65%),linear-gradient(90deg,transparent,#000 75%)}
 }
+
+/* The same decision opens and closes the guided experience. */
+.showText h1{font-size:clamp(2rem,4vw,3.48rem)}
+.showText h1 em{white-space:nowrap}
+.rerank button{display:flex;margin-top:5px;padding:0;min-height:36px}
+.reflection{max-width:540px;margin:auto;padding:8px 0}
+.body .reflection h3{font-size:clamp(1.6rem,4vw,2.1rem);letter-spacing:-.05em;line-height:1.25;text-wrap:balance}
+.body .reflection p{font-size:1rem;line-height:1.6;margin:14px 0}
+.finalPick{background:linear-gradient(118deg,#103633,#121c31);padding:22px 20px;border-radius:16px;border:1px solid #2d817a;display:grid;gap:5px;margin:20px 0}
+.finalPick>span{color:var(--mint);font-size:.85rem;font-weight:700}
+.finalPick strong{font-size:1.3rem}
+.finalMetric{color:var(--mint);font-size:2.2rem;font-weight:750;letter-spacing:-.045em}
+.finalMetric span{font-size:1.5rem;color:#c1ceda}
+.body .reflection .question{color:var(--ink);font-weight:700;margin-bottom:10px}
+.reflection .buttons{margin-top:20px}
+@media(max-width:760px){
+ .showText h1{font-size:clamp(1.48rem,7.1vw,2.55rem);margin-top:96px;text-shadow:0 2px 12px #030614}
+ .showText .buttons button.primary{padding:0 11px}
+ .showText .buttons{column-gap:4px}
+ .showText small{font-size:.77rem}
+}
+@media(max-width:360px){
+ .showText .buttons button{font-size:.78rem}
+ .showText .buttons button.primary{padding:0 7px}
+}
