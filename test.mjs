@@ -179,7 +179,8 @@ function makeTour(){
  return runInNewContext(source('core.js')+'\n'+app.slice(0,app.lastIndexOf('remember(true);sync();'))+`
  let screen;
  popup=(title,html)=>{screen=html};
- ({switchTo:changeProfile, settings:()=>scout, journey, findNow,
+ ({switchTo:changeProfile, settings:()=>scout, journey, findNow,setScopes,disconnectMock,scoutPrompt,
+   start(){scoutStart();return screen},setRows(rows){log=rows},
    list(){results();return screen},
    finish(){reflection();return screen},
    compare(goal){contestCompare(goal,'results');return screen}})
@@ -258,4 +259,62 @@ test('닮다 · 체험과 개발 기록을 유지하고 영상 다운로드 경�
  for(const action of ['tour','browseAll','making'])assert.ok(html.includes('data-act="'+action+'"'));
  assert.doesNotMatch(html+source('index.html'),/Provy Twin|<video|as="video"|영상 다운로드|\.mp4/i);
  assert.doesNotMatch(app+source('style.css'),/demoDownload|DALM\.mp4/i);
+});
+test('모의 연결 전에는 권한 확인부터 하고 실제 주소나 입력창을 열지 않는다',()=>{
+ const t=makeTour(),page=t.start();
+ assert.match(page,/https:\/\/demo\.dalm\.invalid\/mcp/);
+ assert.match(page,/가짜 주소/);
+ assert.doesNotMatch(page,/href=|type="(text|password)"|leadOffer/);
+ assert.doesNotMatch(page,/id="grant-history" checked/);
+ assert.equal(t.scoutPrompt(),'');
+ assert.match(source('index.html'),/connect-src 'none'/);
+ t.setScopes({project:true,history:false,preference:true});
+ assert.match(t.start(),/leadOffer/);
+ t.switchTo('student');
+ assert.match(t.start(),/grant-project/);
+});
+test('선택 이력은 별도 동의한 기본 집계만 사용하고 해제하면 다시 빼야 한다',()=>{
+ const t=makeTour();
+ t.setRows([{domain:'opportunity',kind:'choice',up:['제품 검증','비밀기준'],down:[],memo:'숨긴메모'}]);
+ for(const history of [false,true,false]){
+  t.setScopes({project:true,preference:true,history});
+  const guide=t.scoutPrompt(),why=t.findNow().ranked.find(x=>x.key==='test').why;
+  assert.doesNotMatch(guide,/숨긴메모|비밀기준/);
+  assert.equal(guide.includes('제품 검증'),history);
+  assert.equal(why.includes('선택 이력 선호'),history);
+ }
+});
+test('프로젝트·거절 이유를 철회하면 시간과 순위와 요청문에 남지 않고 직접 제외만 유지한다',()=>{
+ const t=makeTour();
+ t.switchTo('student');
+ t.setScopes({project:true,preference:true,history:false});
+ t.settings().context='테스트요약 30분 가능';
+ t.journey().skips.push({key:'note',why:'money'});
+ assert.equal(t.findNow().limit,30);
+ assert.match(t.scoutPrompt(),/현금 상금/);
+ assert.match(t.scoutPrompt(),/테스트요약/);
+ t.journey().previous=t.findNow().ranked;
+ t.setScopes({project:false,preference:false,history:false});
+ assert.equal(t.findNow().limit,60);
+ assert.equal(t.settings().context,'');
+ assert.equal(t.journey().previous,null);
+ assert.equal(t.journey().skips[0].why,'');
+ assert.ok(t.findNow().excluded.some(x=>x.key==='note'&&x.blocks.includes('직접 제외')));
+ assert.doesNotMatch(t.scoutPrompt()+t.list()+t.finish(),/정책 제안서|테스트요약|현금 상금 반영|undefined|더 알아갔어요/);
+ t.disconnectMock();
+ assert.equal(t.scoutPrompt(),'');
+ assert.match(t.start(),/grant-history/);
+ assert.doesNotMatch(t.start(),/ checked/);
+});
+test('프로젝트 권한을 다시 허용하면 기본 우선 기준은 복구하되 이전 요약과 거절 이유는 복구하지 않는다',()=>{
+ const t=makeTour(),grant=project=>t.setScopes({project,history:false,preference:true});
+ grant(true);
+ t.settings().context='비공개 요약';
+ t.journey().skips.push({key:'note',why:'reuse'});
+ grant(false);
+ assert.equal(t.settings().goal,'quick');
+ grant(true);
+ assert.equal(t.settings().goal,'fit');
+ assert.equal(t.journey().skips[0].why,'');
+ assert.doesNotMatch(t.scoutPrompt(),/비공개 요약/);
 });

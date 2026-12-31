@@ -382,7 +382,7 @@ button:disabled{opacity:.5;cursor:default}
 .movement b{text-align:right;font-size:.78rem}
 .movement small{font-size:.79rem;color:#c8c9e3}
 .movement .removed{color:#f8ac99}
-.task input[data-progress],.task #scoutHistory{margin-left:0}
+.task input[data-progress]{margin-left:0}
 .task:has([data-progress]) small{white-space:nowrap}
 #scoutFields label:not(.task){display:block;margin-top:14px}
 #scoutFields .task{margin:14px 0}
@@ -463,4 +463,35 @@ button:disabled{opacity:.5;cursor:default}
 @media(max-width:360px){
  .showText .buttons button{font-size:.78rem}
  .showText .buttons button.primary{padding:0 7px}
+}
+
+/* Local MCP walkthrough */
+.mockServer{background:#0b131d;border:1px solid #344b59;padding:13px 15px;border-radius:14px;margin:13px 0 0}
+.mockTop,.mockScope{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mockBadge{border:1px solid #5c5385;border-radius:6px;background:#27233f;color:#d9cdff;font-size:.72rem;font-weight:700;letter-spacing:.08em;padding:2px 7px}
+.mockServer code{display:block;color:var(--mint);font:600 .91rem/1.6 ui-monospace,monospace;margin:5px 0 2px;overflow-wrap:anywhere}
+.mockServer small,.mockScope small{display:block;font-size:.83rem;line-height:1.5}
+.ready b,.mockScope:has(:checked) b{color:var(--mint)}
+.ready small{margin-top:4px}
+.scopeList{margin:9px 0 12px}
+.mockScope{margin:0;padding:11px 0;border-bottom:1px solid var(--edge);color:var(--ink);font-size:.95rem;flex-direction:row-reverse}
+.mockScope small{margin-top:2px}
+.mockScope input[type=checkbox]{appearance:none;width:40px;height:24px;border-radius:13px;background:#394252;padding:3px;border:0}
+.mockScope input:before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:#ebf1f7}
+.mockScope input:checked{background:var(--mint)}
+.mockScope input:checked:before{transform:translateX(16px);background:#092824}
+.body>.mockActions{margin:4px 0 0;justify-content:space-between}
+.mockGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#scoutFields .mockGrid label{margin:8px 0 0}
+#scoutFields .buttons,.guideBox{margin-top:14px}
+.guideBox{border-top:1px solid var(--edge);padding-top:12px}
+.guideBox summary{color:#cbbcfb;font-size:.91rem}
+@media(max-width:680px){
+ .mockGrid{grid-template-columns:1fr;gap:0}
+ #scoutFields .mockGrid label:not(.task){display:grid;grid-template-columns:69px minmax(0,1fr);align-items:center;gap:5px;margin-top:8px}
+ .mockGrid select{margin:0;padding-left:9px;font-size:.91rem}
+ .mockServer code{font-size:clamp(.76rem,3.65vw,.93rem)}
+ .mockServer{padding:12px}
+ .body .mockActions button{font-size:.84rem;padding-inline:3px}
+ .mockScope{padding:10px 0}
 }
