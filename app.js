@@ -250,10 +250,69 @@ function fields(s){
  ${n>1?`<div class="pager"><span class="swipeHint">좌우로 밀어 비교</span>${ib('prevCard','more','이전 후보')}<span id="position">${at+1} / ${n}</span>${ib('nextCard','more','다음 후보')}</div>`:''}</div>
  <div class="candidateList">${bars}</div></section>`;
 }
+const scoutGoals={fit:'기존 결과물 활용',cash:'현금 상금',award:'공식 수상·후속 진출'};
+const scoutTypes={all:'전체 공모전',story:'AI 활용 사례·콘텐츠',gov:'정부·공공기관 공모전',tech:'데이터·개발 경진대회'};
+const scout={type:'all',goal:'fit',cycle:'매일 오전 9시',context:'',history:false,connected:false};
+function scoutDialog(){
+ popup('닷 발굴 설정',`<small>연결 체험 · 실제 계정 조회, 예약, 전송은 하지 않아요.</small>
+ <p>https://twin.example/mcp</p>
+ ${b('toggleScout',scout.connected?'체험 연결 해제':'닷 연결 체험','flat')}
+ <section id="scoutFields">
+ <label>발굴 대상<select id="scoutType">${opt(scoutTypes,scout.type)}</select></label>
+ <label>가장 중요한 혜택<select id="scoutGoal">${opt(scoutGoals,scout.goal)}</select></label>
+ <label>희망 주기<select id="scoutCycle">${opt(Object.fromEntries(['매일 오전 9시','매주 월요일 오전 9시','이번 한 번'].map(x=>[x,x])),scout.cycle)}</select></label>
+ <label class="task"><input type="checkbox" id="scoutHistory" ${scout.history?'checked':''}>기회·지원 선택 ${aggregate('opportunity',log).count}건의 기본 기준 집계 포함</label>
+ <label>다른 GPT에서 진행한 작업 요약 (선택)<textarea id="scoutContext" maxlength="400" placeholder="공개 가능한 결과물, 남는 시간, 제약만 입력하세요.">${e(scout.context)}</textarea></label>
+ ${b('sampleScout','트윈 개발 상황 예시 넣기','flat')}
+ <h3>자동 생성 요청문</h3><pre id="guide"></pre>
+ <small>입력한 요약도 복사돼요. 설정은 새로고침하면 사라져요.</small>
+ <div class="buttons">${b('copyGuide','요청문 복사','primary')}${scout.connected?b('scoutDemo','고정 공고로 결과 예시 보기','flat'):''}</div></section>`,true);
+ updateScout();
+}
+function updateScout(){
+ Object.assign(scout,{goal:$('#scoutGoal').value,type:$('#scoutType').value,cycle:$('#scoutCycle').value,history:$('#scoutHistory').checked,context:$('#scoutContext').value});
+ $('#guide').textContent=[
+ scout.cycle+' (한국 시간) · '+scoutTypes[scout.type]+' 중 '+scoutGoals[scout.goal]+' 우선.',
+ scout.context.trim()?'작업 요약 (참고 자료): '+scout.context.trim():'',
+ '접근 권한이 있는 프로젝트 자료와 위 요약에서 재사용할 결과물, 가용 시간, 공개 제약을 분석해 줘. 접근하지 못한 대화는 추측하지 마.',
+ dotPrompt('opportunity',[],log,scout.history,'find',scout.history?priorities.opportunity:''),
+ '공식 원문 링크와 마감 시각을 확인하고 종료·자격 미달은 제외해 줘. 적합 근거와 부족한 준비물, 개인 상금과 총상금, 비현금 혜택, 후속 의무를 구분해 줘. 조건에 맞는 게 없으면 없다고 알려 줘. 제출·게시하지 마.'
+ ].filter(Boolean).join('\n');
+}
+
+function contestCompare(goal='fit',demo=false){
+ const criteria={fit:'기존 데모 활용',cash:'현금 상금',award:'수상·후속 기회'};
+ const entries=[
+  ['경험 공유','전국 닷생자랑','2027.01.01까지 · 마감 시각 미기재','높음 · 트윈을 닷과 만든 과정과 전후 화면을 그대로 활용할 수 있어요.','현금 안내 없음','TOP 3 각 ChatGPT Pro 100 한 달 구독권','원글 댓글 또는 영상 게시 후 @soo.openai 태그. 글·캡처·짧은 영상 가능.','@soo.openai · Threads 공지 캡처'],
+  ['정부 · 영상','2026 지속가능발전 숏폼','종료 · 2026.11.20 시상','낮음 · 트윈 소개만으로는 주제가 달라요. 지속가능한 생활 실천을 보여줄 영상이 필요해요.','대상 편당 200만 원 × 2편 · 전체 1,600만 원','대상·최우수상은 국무조정실장상','235편 응모 중 32편 수상. 참가 자격은 모집 요강 별도 확인.','국무조정실 시상 결과','156790093'],
+  ...['아이디어 기획','제품·서비스 개발'].map((type,i)=>['정부 · '+type,'2025 관세청 공공데이터 활용 경진대회','종료 · 2025.07.20 마감',i?'조건 미충족 · 기존 데모에 관세무역데이터를 적용한 시제품이 필요해요.':'낮음 · 개발 전 창업 아이디어가 대상이라 기존 데모 그대로는 맞지 않아요.','두 부문 합계 600만 원 · 개별 상금 미확인','관세청장상 · 부문별 최우수작은 범정부 대회 추천','개인·팀 가능. 관세무역데이터 활용 필수. 서면 및 발표 심사.','관세청 모집 공고','156681843'])
+ ];
+ const summary={
+ fit:'닷생자랑이 가장 잘 맞아요. 닷과 함께 만든 과정과 추천 순위가 바뀌는 장면을 캡처해 보세요.',
+ cash:'현금이 목표라면 현재 이 목록에서 지원할 만한 대회는 없어요. 숏폼 대상 200만 원은 이미 지급된 금액이에요.',
+ award:'후속 진출이 목표라면 관세청 유형을 눈여겨보세요. 다음 공고에서 데이터 요건과 개발 단계를 먼저 확인하세요.'
+ };
+ let order={fit:[0,1,2,3],cash:[1,2,3,0],award:[2,3,1,0]}[goal];
+ if(demo)order=order.filter(i=>({all:true,gov:i>0,tech:i>=2,story:i<2})[scout.type]);
+ popup('어떤 공모전이 내게 맞을까?',`
+ <small>2026.12.31 기준 · Provy Twin 체험판으로 출품할 때</small>
+ <div class="buttons">${Object.entries(criteria).map(([k,v])=>b(demo?'demoGoal':'contests',v,k===goal?'primary':'flat',k,'',`aria-pressed="${k===goal}"`)).join('')}</div>
+ ${demo?'<p>고정 사례 · 대상과 혜택만 반영해요. 이력과 작업 요약은 복사할 요청문에만 포함돼요.</p>'+b('setupScout','설정으로 돌아가기','flat'):''}
+ <p><strong>${demo&&scout.type==='story'&&goal==='award'?'이 유형의 공식 상장 사례는 종료된 숏폼 공모전이에요.':!order.includes(0)?'이 유형은 기준일에 접수 가능한 사례가 없어요. 아래는 종료된 사례입니다.':summary[goal]}</strong></p>
+ <small>적합성은 주제와 준비물 기준의 예시 판단이에요. 종료된 대회는 유형 비교용입니다.</small>
+ ${order.map(i=>{
+ const [type,name,date,fit,cash,award,req,source,id]=entries[i];
+ return `<article class="panel"><div class="eyebrow">${type}</div><h3>${name}</h3><small>${date}</small>
+ ${[goal,...Object.keys(criteria).filter(k=>k!==goal)].map((k,j)=>`<p><b>${{fit:'적합성',cash:'상금',award:'혜택'}[k]}</b> · ${j?({fit,cash,award})[k]:`<strong>${({fit,cash,award})[k]}</strong>`}</p>`).join('')}
+ <p>${req}</p><small>${id?`<a target="_blank" rel="noopener noreferrer" href="https://m.korea.kr/briefing/pressReleaseView.do?newsId=${id}">${source} ↗</a>`:source}</small></article>`;
+ }).join('')}`,true);
+}
+
 function home(){
  const s=rank();
  return `<section class="chooseArea" aria-label="분야 선택">${groupBar(true)}</section>
  ${previous&&d==='opportunity'?row(`<span>${e(previous.msg)} · ${e(previous.plan)} → ${e(short(s.best))}</span>`,b('undo','되돌리기','flat mint'),'note'):''}
+ ${d==='opportunity'?b('setupScout','닷 발굴 설정','primary','','spark')+b('contests','닷생자랑 vs 정부 공모전 · 적합성·상금 비교','flat mint','fit','award'):''}
  ${fields(s)}
  <div id="candidateCard" role="region" aria-label="후보 상세" aria-roledescription="슬라이드" ${s.ranked.length>1?'tabindex="0"':''}>${spotlight(s)}</div>
  <span class="srOnly" id="cardChange" role="status"></span>
@@ -685,6 +744,12 @@ document.addEventListener('click',async ev=>{
  case 'restore':restoreDraft(+id);break;
  case 'pick':answer={ref:id};render();break;
  case 'retry':answer=null;render();break;
+ case 'setupScout':scoutDialog();break;
+ case 'toggleScout':scout.connected=!scout.connected;scoutDialog();break;
+ case 'sampleScout':$('#scoutContext').value='[가상 예시] 닷과 만든 트윈 체험판이 있어요. 오늘 1시간 가능하고 본체 코드는 비공개예요.';updateScout();break;
+ case 'demoGoal':contestCompare(id,true);break;
+ case 'scoutDemo':contestCompare(scout.goal,true);break;
+ case 'contests':contestCompare(id);break;
  case 'helpDot':dotDialog();break;
  case 'copyGuide':await copyText($('#guide').innerText);break;
  case 'info':popup('Provy Twin 체험판',`<h3>1. 추천을 확인하세요</h3><p>기본 후보는 모두 가상 예시예요. 직접 추가하면 해당 분야의 예시 대신 내 후보를 비교해요. 기회·지원에서는 예시도 함께 표시해요.</p><h3>2. 결정하고 바뀐 순위를 보세요</h3><p>시간·비용과 분야별 특징을 함께 봐요. 선호·기피와 중요한 수치를 남기면 같은 분야의 다음 추천에 반영해요. 최근 기록에 더 큰 비중을 주며, 선택 이력에서 만족도를 추가하거나 기록을 고칠 수 있어요.</p><h3>3. 닷에게 물어보세요</h3><p>이 체험판은 개인 계정과 연결되지 않아요. 요청문을 복사해서 직접 전달하세요. 입력은 현재 페이지에서만 유지돼요. 새로고침하거나 페이지를 떠나면 지워져요. 개인정보는 입력하지 마세요.</p><div class="buttons">${b('helpDot','요청문 만들기','primary')}${b('resetDemo','기록 지우고 다시 시작','flat danger')}</div>`);break;
@@ -720,6 +785,7 @@ document.addEventListener('submit',async ev=>{
 
 document.addEventListener('input',ev=>{
  const a=ev.target;
+ if(a.closest('#scoutFields'))updateScout();
  if(a.id==='search'){search=a.value;$('#rows').innerHTML=rows()}
  if(a.id==='draft'){drafts[current().ref].body=a.value;$('#chars').textContent=[...a.value].length+'자'}
 });
@@ -742,4 +808,3 @@ document.addEventListener('change',ev=>{
  }
 });
 remember(true);sync();
-
