@@ -464,3 +464,16 @@ button:disabled{opacity:.5;cursor:default}
  .showText .buttons button{font-size:.78rem}
  .showText .buttons button.primary{padding:0 7px}
 }
+
+.demoDownload{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;min-height:44px;border:1px solid #41606f;border-radius:12px;background:#102532;color:#e5f8ff;font-size:.9rem;font-weight:650;text-decoration:none}
+.demoDownload svg{color:var(--mint)}
+.demoDownload span{margin-left:4px;font-size:.76rem;font-weight:500;color:#b4cbd7}
+.demoDownload:hover{background:#143644;border-color:var(--mint)}
+.showText .demoDownload{margin-top:18px}
+.showcase .showSteps{margin-top:26px}
+@media(max-width:540px){
+ .showText .demoDownload{margin-top:13px;display:flex}
+ .demoDownload span{margin-left:auto}
+ .showcase .showSteps{margin-top:16px}
+}
+@media(max-width:360px){.demoDownload{padding:8px;gap:5px;font-size:.8rem}.demoDownload span{font-size:.7rem}}

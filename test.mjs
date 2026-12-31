@@ -252,3 +252,10 @@ test('첫 추천 유지 시 이동 수치를 표시하지 않는다',()=>{
  assert.match(t.finish(),/1위 유지/);
  assert.doesNotMatch(t.finish(),/→ 1위/);
 });
+test('닮다 · 첫 화면에 같은 사이트의 MP4 저장 링크 제공',()=>{
+ const html=api.screens('shopping')[0];
+ assert.match(html,/닮다 DALM/);
+ assert.match(html,/href="\.\/DALM\.mp4" download="DALM\.mp4"/);
+ assert.doesNotMatch(html+source('index.html'),/Provy Twin|<video|as="video"/i);
+ assert.equal(readFileSync(new URL('./DALM.mp4',import.meta.url)).toString('ascii',4,8),'ftyp');
+});

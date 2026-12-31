@@ -260,7 +260,7 @@ const personas={
  creator:['크리에이터','편집 영상',240,'기존 촬영본을 재편집해 채널에 소개할 수 있어요.']
 };
 const fieldOffers=[
- ['dot27','전국 닷생자랑','경험 공유','story','dev',40,0,'TOP 3 · Pro 100 한 달','닷과 해본 일 한 가지를 글이나 화면으로 공유','“내가 왜 골랐는지도 기억해 줄래?” 닷과 함께 Provy Twin을 만들었어요. 공모전 하나를 거절하고 이유를 고르면 다음 추천이 바뀌는 체험판입니다. 여러분의 닷은 얼마나 여러분을 닮았나요?'],
+ ['dot27','전국 닷생자랑','경험 공유','story','dev',40,0,'TOP 3 · Pro 100 한 달','닷과 해본 일 한 가지를 글이나 화면으로 공유','“내가 왜 골랐는지도 기억해 줄래?” 닷과 함께 ‘닮다’를 만들었어요. 공모전 하나를 거절하고 이유를 고르면 다음 추천이 바뀌는 체험판입니다. 여러분의 닷은 얼마나 여러분을 닮았나요?'],
  ['idea','청년 정책 아이디어전','정책 기획','gov','student',210,150,'기관장상','정책 문제와 해결책을 한 장으로 정리','지원 정보를 놓치는 청년을 위해 마감 전에 자격과 준비물을 알려 주는 서비스를 제안합니다.'],
  ['pilot','지역 혁신 실증 지원','사업화','gov tech','founder',540,0,'실증 공간 · 기업 매칭','시제품 시연과 현장 검증 계획 제출','현장 실증 파트너와 함께 시제품 사용 전후의 업무 시간을 측정하고 개선점을 검증하겠습니다.'],
  ['video','우리 동네 30초','숏폼','story gov','creator',150,200,'공식 채널 상영','직접 촬영한 동네 영상 재편집','첫 3초에 익숙한 골목을 보여주고, 주민의 하루를 따라가며 동네의 숨은 매력을 소개합니다.'],
@@ -392,7 +392,7 @@ function reflection(back=''){
   <small>${lead.mins}분 · ${prize(lead)} · ${lead.key==='dot27'?'실제 공지':'가상 공고'}</small>
  </div>`;
  popup('내 선택의 결과',`<div class="reflection">
-  <div class="eyebrow">${icon('spark')} Provy Twin · ${personas[persona][0]}</div>
+  <div class="eyebrow">${icon('spark')} 닮다 · ${personas[persona][0]}</div>
   <h3>${title}</h3><p>${message}</p>${result}
   ${last&&lead?'<p class="question">당신의 닷은 얼마나 당신을 닮아 있을까요?</p>':''}
   <small>선택 기록은 이 가상 프로필에만 남아요. 새로고침하면 사라지고 실제 닷 계정은 바뀌지 않아요.</small>
@@ -493,15 +493,17 @@ function contestCompare(goal='fit',origin='archive'){
 }
 
 let showIntro=true;
+const demoDownload=()=>`<a class="demoDownload" href="./DALM.mp4" download="DALM.mp4"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>27초 영상 다운로드<span>MP4 · 1.7 MB</span></a>`;
 function intro(){
- if(!showIntro)return `<div class="buttons startAgain">${b('tour','닷과 기회 찾기','primary','','spark')}${b('intro','체험 소개','flat')}</div>`;
+ if(!showIntro)return `<div class="buttons startAgain">${b('tour','닷과 기회 찾기','primary','','spark')}${b('intro','체험 소개','flat')}${demoDownload()}</div>`;
  return `<section class="showcase" aria-labelledby="introTitle">
  <div class="showText">
- <div class="eyebrow">${icon('spark')} 전국 닷생자랑　/　Provy Twin</div>
+ <div class="eyebrow">${icon('spark')} 전국 닷생자랑　/　닮다 DALM</div>
  <h1 id="introTitle">내가 선택할수록,<br><em>닷은 나를 닮아갑니다.</em></h1>
  <p>내가 무엇을 골랐는지, 왜 골랐는지.<br>트윈이 그 이유를 다음 추천에 반영해요.</p>
  <div class="buttons">${b('tour','나만의 닷 체험하기','primary','','spark')}${b('browseAll','전체 기능 둘러보기','flat')}</div>
  <small>60초 모의 체험 · 실제 계정 연결 없이 공모전 고르기</small>
+ ${demoDownload()}
  </div>
  <div class="showSteps">
  <div><strong>01</strong><span>닷의 탐색</span><small>공고와 혜택을 한곳에</small></div>
@@ -513,7 +515,7 @@ function intro(){
 function making(back=''){
  const repo='https://github.com/hoseuk0917-rgb/provy-twin-demo';
  const link=(sha,label)=>`<a href="${repo}/commit/${sha}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
- popup('닷과 함께 만든 과정',`<div class="eyebrow">Provy Twin · 개발 기록</div>
+ popup('닷과 함께 만든 과정',`<div class="eyebrow">닮다 · 개발 기록</div>
  <h3>“내가 왜 골랐는지도 기억해 줄래?”</h3>
  <p>이 질문에서 출발해 닷과 함께 추천 규칙을 설계하고, 브라우저에서 실행되는 체험판을 만들었어요.</p>
  <ol class="buildLog">
@@ -801,7 +803,7 @@ function newDraft(p){
  if(!p.usable)return `${p.title} · 확인 메모\n\n${p.reason}\n\n다음 단계\n${p.ask}`;
  if(p.ref==='dot'){
  const flip='준비에 약 '+timeText(p)+'이 걸릴 것으로 예상해요.';
- return ['비슷한 선택을 할 때마다 AI에게 내 취향을 처음부터 설명한 적 있나요?','저는 닷과 함께 다음 선택을 돕는 Provy Twin을 만들었어요. 제가 고른 이유를 기록하면 다음에는 무엇을 먼저 검토할지 달라져요.',`이번에는 ‘${p.format}’ 구성을 골랐어요. ${flip}`,'쇼핑에서 중요하게 본 AS 조건은 여행을 고를 땐 따라오지 않아요. 여행에서는 이동 시간이나 동행자의 취향을 따로 기록할 수 있거든요.','지금 읽고 계신 글의 초안도 이 화면에서 나왔어요. 여러분이라면 어떤 결정을 닷과 함께 내리고 싶으세요?'].join('\n\n');
+ return ['비슷한 선택을 할 때마다 AI에게 내 취향을 처음부터 설명한 적 있나요?','저는 닷과 함께 다음 선택을 돕는 ‘닮다’를 만들었어요. 제가 고른 이유를 기록하면 다음에는 무엇을 먼저 검토할지 달라져요.',`이번에는 ‘${p.format}’ 구성을 골랐어요. ${flip}`,'쇼핑에서 중요하게 본 AS 조건은 여행을 고를 땐 따라오지 않아요. 여행에서는 이동 시간이나 동행자의 취향을 따로 기록할 수 있거든요.','지금 읽고 계신 글의 초안도 이 화면에서 나왔어요. 여러분이라면 어떤 결정을 닷과 함께 내리고 싶으세요?'].join('\n\n');
  }
  return [p.title+' · '+p.format,p.fact,p.tasks.map(([t,m],i)=>`${i+1}. ${t} (${fmtAmount(m,'분')})`).join('\n'),p.stage==='review'?p.why:`${p.project}에서 공개 가능한 결과와 검증 방법을 정리합니다.`,'확인할 사항\n'+p.ask,p.url].filter(Boolean).join('\n\n');
 }
@@ -837,7 +839,7 @@ function render(){
  main.className=page==='home'?'wrap landing':'wrap';
  main.innerHTML=title+(multi?groupBar():'')+({home,write:desk,compare,history:historyPage,library})[page]();
  if(page==='home')revealBar();
- foot();document.title='Provy Twin · '+pages[page];
+ foot();document.title='닮다 DALM · '+pages[page];
 }
 
 
@@ -953,7 +955,7 @@ document.addEventListener('click',async ev=>{
  case 'save':{
  const x=current(),dr=drafts[x.ref],a=document.createElement('a');
  const text=versionText(dr);
- a.download='ProvyTwin_'+dr.settings.day+'.txt';a.href=URL.createObjectURL(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}));document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);break;
+ a.download='DALM_'+dr.settings.day+'.txt';a.href=URL.createObjectURL(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}));document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);break;
  }
  case 'rewrite':previewDraft(current(),c);break;
  case 'replace':c={...c,medium:id};revise(fresh(current()));break;
@@ -994,7 +996,7 @@ document.addEventListener('click',async ev=>{
  case 'contests':contestCompare(id);break;
  case 'helpDot':dotDialog();break;
  case 'copyGuide':await copyText($('#guide').innerText);break;
- case 'info':popup('Provy Twin 체험판',`<h3>1. 추천을 확인하세요</h3><p>일반 비교 후보는 가상 예시예요. 60초 체험에서는 닷생자랑만 실제 공고이고, 실제 공고 비교 화면에는 종료된 정부 사례도 있어요. 직접 추가하면 해당 분야의 예시 대신 내 후보를 비교해요. 기회·지원에서는 예시도 함께 표시해요.</p><h3>2. 결정하고 바뀐 순위를 보세요</h3><p>시간·비용과 분야별 특징을 함께 봐요. 선호·기피와 중요한 수치를 남기면 같은 분야의 다음 추천에 반영해요. 최근 기록에 더 큰 비중을 주며, 선택 이력에서 만족도를 추가하거나 기록을 고칠 수 있어요.</p><h3>3. 닷에게 물어보세요</h3><p>이 체험판은 개인 계정과 연결되지 않아요. 요청문을 복사해서 직접 전달하세요. 입력은 현재 페이지에서만 유지돼요. 새로고침하거나 페이지를 떠나면 지워져요. 개인정보는 입력하지 마세요.</p><div class="buttons">${b('helpDot','요청문 만들기','primary')}${b('resetDemo','기록 지우고 다시 시작','flat danger')}</div>`);break;
+ case 'info':popup('닮다 체험판',`<h3>1. 추천을 확인하세요</h3><p>일반 비교 후보는 가상 예시예요. 60초 체험에서는 닷생자랑만 실제 공고이고, 실제 공고 비교 화면에는 종료된 정부 사례도 있어요. 직접 추가하면 해당 분야의 예시 대신 내 후보를 비교해요. 기회·지원에서는 예시도 함께 표시해요.</p><h3>2. 결정하고 바뀐 순위를 보세요</h3><p>시간·비용과 분야별 특징을 함께 봐요. 선호·기피와 중요한 수치를 남기면 같은 분야의 다음 추천에 반영해요. 최근 기록에 더 큰 비중을 주며, 선택 이력에서 만족도를 추가하거나 기록을 고칠 수 있어요.</p><h3>3. 닷에게 물어보세요</h3><p>이 체험판은 개인 계정과 연결되지 않아요. 요청문을 복사해서 직접 전달하세요. 입력은 현재 페이지에서만 유지돼요. 새로고침하거나 페이지를 떠나면 지워져요. 개인정보는 입력하지 마세요.</p><div class="buttons">${b('helpDot','요청문 만들기','primary')}${b('resetDemo','기록 지우고 다시 시작','flat danger')}</div>`);break;
 
  }
 });
